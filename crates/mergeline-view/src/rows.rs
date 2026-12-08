@@ -80,23 +80,21 @@ pub fn build(files: &[DiffFile], highlight: Highlight) -> DiffModel {
             let mut old_side = old_state.clone();
             let mut new_side = new_state.clone();
             for line in &hunk.lines {
+                // Shown without a CRLF file's carriage return.
+                let text = line.text.trim_end_matches('\r');
                 let old_spans = match (&mut old_side, line.kind) {
-                    (Some(state), LineKind::Removed | LineKind::Context) => {
-                        hl.line(state, &line.text)
-                    }
+                    (Some(state), LineKind::Removed | LineKind::Context) => hl.line(state, text),
                     _ => Vec::new(),
                 };
                 let new_spans = match (&mut new_side, line.kind) {
-                    (Some(state), LineKind::Added | LineKind::Context) => {
-                        hl.line(state, &line.text)
-                    }
+                    (Some(state), LineKind::Added | LineKind::Context) => hl.line(state, text),
                     _ => Vec::new(),
                 };
                 model.rows.push(Row::Line {
                     kind: line.kind,
                     old_no: line.old_no,
                     new_no: line.new_no,
-                    text: line.text.clone(),
+                    text: text.to_string(),
                     spans: if line.kind == LineKind::Removed {
                         old_spans
                     } else {

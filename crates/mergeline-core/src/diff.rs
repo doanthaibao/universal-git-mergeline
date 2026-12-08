@@ -18,6 +18,8 @@ pub struct DiffLine {
     pub new_no: Option<u32>,
     /// The line's content without its `+`, `-` or space marker and newline.
     pub text: String,
+    /// The file ends at this line with no trailing newline.
+    pub no_newline: bool,
 }
 
 /// A contiguous block of changes, as introduced by an `@@` header.

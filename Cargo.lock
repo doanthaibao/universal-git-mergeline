@@ -2559,6 +2559,7 @@ name = "mergeline-git"
 version = "0.0.0"
 dependencies = [
  "mergeline-core",
+ "tempfile",
 ]
 
 [[package]]

@@ -187,8 +187,9 @@ fn read_hunk_lines<'a>(
     let mut old_no = hunk.old_start;
     let mut new_no = hunk.new_start;
     while old_left > 0 || new_left > 0 {
+        // A carriage return stays in the text: a patch rebuilt from these lines
+        // has to match a CRLF file byte for byte.
         let Some(&line) = lines.peek() else { break };
-        let line = line.strip_suffix('\r').unwrap_or(line);
         let (kind, text) = match line.as_bytes().first() {
             Some(b'+') if new_left > 0 => (LineKind::Added, &line[1..]),
             Some(b'-') if old_left > 0 => (LineKind::Removed, &line[1..]),
@@ -196,6 +197,7 @@ fn read_hunk_lines<'a>(
             // Some tools strip the lone space of an empty context line.
             None if old_left > 0 && new_left > 0 => (LineKind::Context, ""),
             Some(b'\\') => {
+                mark_no_newline(hunk);
                 lines.next();
                 continue;
             }
@@ -207,6 +209,7 @@ fn read_hunk_lines<'a>(
             old_no: None,
             new_no: None,
             text: text.to_string(),
+            no_newline: false,
         };
         if kind != LineKind::Added {
             entry.old_no = Some(old_no);
@@ -222,7 +225,15 @@ fn read_hunk_lines<'a>(
     }
     // "\ No newline at end of file" can follow the last line of the hunk.
     if lines.peek().is_some_and(|l| l.starts_with('\\')) {
+        mark_no_newline(hunk);
         lines.next();
+    }
+}
+
+/// Records that the line just read is the file's last and has no newline.
+fn mark_no_newline(hunk: &mut Hunk) {
+    if let Some(previous) = hunk.lines.last_mut() {
+        previous.no_newline = true;
     }
 }
 
@@ -339,6 +350,7 @@ Binary files a/logo.png and b/logo.png differ
 ";
         let files = parse(text);
         assert_eq!(files[0].hunks[0].lines.len(), 2);
+        assert!(files[0].hunks[0].lines.iter().all(|l| l.no_newline));
         assert!(files[1].binary);
         assert!(files[1].hunks.is_empty());
     }
