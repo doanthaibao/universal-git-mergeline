@@ -1,10 +1,64 @@
-//! A scripted scroll through the loaded diff that reports how the view kept
-//! up. Run with `MERGELINE_BENCH=1`; the app prints the numbers and exits.
+//! A scripted scroll through a large generated diff that reports how the view
+//! kept up. Run with `MERGELINE_BENCH=1`; the app prints the numbers and exits.
+
+use std::rc::Rc;
 
 use dioxus::prelude::*;
+use mergeline_view::rows::{self, DiffModel, Highlight};
+use mergeline_view::sample;
 use serde::Deserialize;
 
-use crate::diff_view::{ROW_HEIGHT, SCROLL_ID};
+use crate::diff_view::{DiffView, ROW_HEIGHT, SCROLL_ID};
+
+/// Shows the generated sample diff (`MERGELINE_SAMPLE_LINES` lines, 12,000 by
+/// default) and runs the scroll script against it.
+#[component]
+pub fn BenchScreen() -> Element {
+    let mut model = use_signal(|| None::<Rc<DiffModel>>);
+    use_future(move || async move {
+        let lines = std::env::var("MERGELINE_SAMPLE_LINES")
+            .ok()
+            .and_then(|value| value.parse().ok())
+            .unwrap_or(12_000);
+        let built = tokio::task::spawn_blocking(move || {
+            let files = mergeline_git::diff::parse(&sample::diff_text(lines));
+            let started = std::time::Instant::now();
+            let model = rows::build(&files, Highlight::Apply);
+            (model, started.elapsed().as_millis())
+        })
+        .await;
+        let Ok((built, highlight_ms)) = built else {
+            return;
+        };
+        println!(
+            "loaded {} rows in {} files, highlighted in {highlight_ms} ms",
+            built.rows.len(),
+            built.file_rows.len()
+        );
+        model.set(Some(Rc::new(built)));
+        run().await;
+    });
+    rsx! {
+        div { class: "app",
+            if let Some(model) = model() {
+                section { class: "diff-pane",
+                    DiffView { model }
+                }
+            } else {
+                p { class: "empty", "Building the sample diff…" }
+            }
+        }
+    }
+}
+
+/// Prefix for a script whose result Rust reads.
+///
+/// Dioxus desktop 0.7 frees a script's reply as soon as the webview
+/// garbage-collects the script's channel object, which can happen before Rust
+/// has read the reply; the read then fails with `Finished`. Holding the last
+/// few channels in a page-level list keeps each alive long enough to be read.
+pub const KEEP_CHANNEL: &str = "{ const kept = (window.__mergelineChannels ??= []); \
+    kept.push(dioxus); if (kept.length > 64) kept.shift(); }\n";
 
 #[derive(Debug, Deserialize)]
 struct Report {
@@ -37,7 +91,7 @@ fn summary(label: &str, mut values: Vec<f64>) -> String {
 }
 
 /// Drives the scroll script and prints the report.
-pub async fn run() {
+async fn run() {
     let script = format!(
         r#"
         try {{
@@ -93,7 +147,7 @@ pub async fn run() {
         }}
         "#
     );
-    let mut eval = document::eval(&script);
+    let mut eval = document::eval(&format!("{KEEP_CHANNEL}{script}"));
     let report = loop {
         match eval.recv::<serde_json::Value>().await {
             Ok(value) => match value.get("note").and_then(|n| n.as_str()) {

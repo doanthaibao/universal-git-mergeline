@@ -5,3 +5,4 @@
 pub mod highlight;
 pub mod rows;
 pub mod sample;
+pub mod time;

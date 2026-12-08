@@ -8,6 +8,8 @@ use mergeline_core::diff::{FileStatus, LineKind};
 
 use mergeline_view::rows::{DiffModel, Row};
 
+use crate::state::HunkOp;
+
 /// Height of every row in CSS pixels; must match `--row` in the stylesheet.
 pub const ROW_HEIGHT: f64 = 20.0;
 /// Rows kept rendered above and below the viewport, so a fast scroll shows
@@ -48,6 +50,21 @@ fn offset_revealing(row: usize, scroll_top: f64, viewport: f64) -> Option<f64> {
     }
 }
 
+/// The hunk the cursor is in: the nearest hunk header at or above it, unless a
+/// file header comes first.
+fn hunk_at(model: &DiffModel, cursor: usize) -> Option<(usize, usize)> {
+    model
+        .rows
+        .get(..=cursor)?
+        .iter()
+        .rev()
+        .find_map(|row| match row {
+            Row::Hunk { file, hunk, .. } => Some(Some((*file, *hunk))),
+            Row::File { .. } => Some(None),
+            Row::Line { .. } => None,
+        })?
+}
+
 /// Where a key press moves the cursor, and whether the target goes to the top
 /// of the view (file jumps) or is only brought into view.
 fn key_target(key: &Key, cursor: usize, page: usize, model: &DiffModel) -> Option<(usize, bool)> {
@@ -73,8 +90,16 @@ fn key_target(key: &Key, cursor: usize, page: usize, model: &DiffModel) -> Optio
     Some((target.0.min(last), target.1))
 }
 
+/// Draws `model`. `ops` are the actions offered on each hunk, in order; the
+/// first is also bound to the `s` key and a `Discard` to the `d` key, for the
+/// hunk under the cursor.
 #[component]
-pub fn DiffView(model: Rc<DiffModel>, cursor: Signal<usize>) -> Element {
+pub fn DiffView(
+    model: Rc<DiffModel>,
+    #[props(default)] ops: Vec<HunkOp>,
+    #[props(default)] on_hunk: Option<EventHandler<(HunkOp, usize, usize)>>,
+) -> Element {
+    let mut cursor = use_signal(|| 0usize);
     let mut first = use_signal(|| 0usize);
     let mut rows_in_view = use_signal(|| 60usize);
     // Read only from handlers, so scrolling a pixel does not re-render.
@@ -83,8 +108,9 @@ pub fn DiffView(model: Rc<DiffModel>, cursor: Signal<usize>) -> Element {
     let total = model.rows.len();
     let start = first().min(total);
     let end = window_end(start, rows_in_view(), total);
-    let current = cursor();
+    let current = cursor().min(total.saturating_sub(1));
     let keys_model = model.clone();
+    let key_ops = ops.clone();
 
     rsx! {
         div {
@@ -112,6 +138,18 @@ pub fn DiffView(model: Rc<DiffModel>, cursor: Signal<usize>) -> Element {
                 }
             },
             onkeydown: move |e| {
+                if let (Key::Character(c), Some(handler)) = (e.key(), on_hunk) {
+                    let op = match c.as_str() {
+                        "s" => key_ops.first().copied(),
+                        "d" => key_ops.iter().copied().find(|op| *op == HunkOp::Discard),
+                        _ => None,
+                    };
+                    if let (Some(op), Some((file, hunk))) = (op, hunk_at(&keys_model, *cursor.peek())) {
+                        e.prevent_default();
+                        handler.call((op, file, hunk));
+                        return;
+                    }
+                }
                 let page = rows_in_view.peek().saturating_sub(2).max(1);
                 let Some((row, to_top)) = key_target(&e.key(), *cursor.peek(), page, &keys_model)
                 else {
@@ -138,7 +176,13 @@ pub fn DiffView(model: Rc<DiffModel>, cursor: Signal<usize>) -> Element {
                     "data-start": "{start}",
                     "data-end": "{end}",
                     for (index, row) in model.rows[start..end].iter().enumerate().map(|(i, r)| (start + i, r)) {
-                        RowView { key: "{index}", row: row.clone(), cursor: index == current }
+                        RowView {
+                            key: "{index}",
+                            row: row.clone(),
+                            cursor: index == current,
+                            ops: ops.clone(),
+                            on_hunk,
+                        }
                     }
                 }
             }
@@ -147,7 +191,12 @@ pub fn DiffView(model: Rc<DiffModel>, cursor: Signal<usize>) -> Element {
 }
 
 #[component]
-fn RowView(row: Row, cursor: bool) -> Element {
+fn RowView(
+    row: Row,
+    cursor: bool,
+    ops: Vec<HunkOp>,
+    on_hunk: Option<EventHandler<(HunkOp, usize, usize)>>,
+) -> Element {
     let cursor_class = if cursor { " cursor" } else { "" };
     match row {
         Row::File {
@@ -176,8 +225,22 @@ fn RowView(row: Row, cursor: bool) -> Element {
                 }
             }
         }
-        Row::Hunk { header } => rsx! {
-            div { class: "row hunk{cursor_class}", role: "listitem", "{header}" }
+        Row::Hunk { header, file, hunk } => rsx! {
+            div { class: "row hunk{cursor_class}", role: "listitem",
+                span { class: "hunk-header", "{header}" }
+                if let Some(handler) = on_hunk {
+                    for op in ops {
+                        button {
+                            class: if op == HunkOp::Discard { "hunk-action danger" } else { "hunk-action" },
+                            "data-testid": "hunk-action",
+                            "data-op": "{op:?}",
+                            tabindex: "-1",
+                            onclick: move |_| handler.call((op, file, hunk)),
+                            {op.label()}
+                        }
+                    }
+                }
+            }
         },
         Row::Line {
             kind,
@@ -249,11 +312,58 @@ mod tests {
     }
 
     #[test]
+    fn the_cursor_belongs_to_the_hunk_above_it_within_its_file() {
+        let line = || Row::Line {
+            kind: LineKind::Context,
+            old_no: None,
+            new_no: None,
+            text: String::new(),
+            spans: Vec::new(),
+        };
+        let file = || Row::File {
+            path: String::new(),
+            status: FileStatus::Modified,
+            added: 0,
+            removed: 0,
+            binary: false,
+        };
+        let hunk = |file, hunk| Row::Hunk {
+            header: String::new(),
+            file,
+            hunk,
+        };
+        let model = DiffModel {
+            rows: vec![
+                file(),
+                hunk(0, 0),
+                line(),
+                hunk(0, 1),
+                line(),
+                file(),
+                hunk(1, 0),
+                line(),
+            ],
+            file_rows: vec![0, 5],
+            added: 0,
+            removed: 0,
+        };
+        assert_eq!(hunk_at(&model, 0), None, "a file header is in no hunk");
+        assert_eq!(hunk_at(&model, 1), Some((0, 0)));
+        assert_eq!(hunk_at(&model, 2), Some((0, 0)));
+        assert_eq!(hunk_at(&model, 4), Some((0, 1)));
+        assert_eq!(hunk_at(&model, 5), None);
+        assert_eq!(hunk_at(&model, 7), Some((1, 0)));
+        assert_eq!(hunk_at(&model, 99), None);
+    }
+
+    #[test]
     fn keys_move_by_line_page_and_file() {
         let model = DiffModel {
             rows: vec![
                 Row::Hunk {
-                    header: String::new()
+                    header: String::new(),
+                    file: 0,
+                    hunk: 0
                 };
                 100
             ],

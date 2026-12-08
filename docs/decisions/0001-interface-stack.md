@@ -35,8 +35,14 @@ Reading the numbers:
   each line as top-level code, at roughly 40 µs a line per side. The diff is
   therefore shown plain at once and the highlighted rows replace it when
   ready. Highlighting the visible hunks first is the next improvement.
-- The benchmark needs the window visible. Two of five runs ended early without
-  a report; the cause was not pinned down.
+- The benchmark needs the window visible: a hidden window gets no animation
+  frames.
+- Two of five runs ended early without a report. The cause, found later, is a
+  race in Dioxus desktop 0.7: a script's reply is freed when the webview
+  garbage-collects the script's channel, which can happen before Rust reads
+  the reply. The benchmark and the end-to-end check now hold the channel
+  alive, and the check went from passing 2 of 8 runs to 10 of 10. The
+  application itself never waits on a script's reply for anything it needs.
 
 Not measured: Windows and Linux webviews, and diffs with very long lines.
 

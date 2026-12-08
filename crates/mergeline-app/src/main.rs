@@ -1,25 +1,37 @@
 //! Mergeline's desktop application.
 
 mod bench;
+mod branches;
+mod changes;
+mod dialog;
 mod diff_view;
+mod e2e;
+mod history;
+mod platform;
+mod state;
+mod toolbar;
+mod welcome;
 
-use std::rc::Rc;
-use std::sync::Arc;
-use std::time::Instant;
+use std::path::PathBuf;
 
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 use dioxus::prelude::*;
 
-use crate::diff_view::{DiffView, ROW_HEIGHT, scroll_to};
-use mergeline_view::rows::{self, DiffModel, Highlight, Row};
-use mergeline_view::sample;
+use crate::branches::BranchMenu;
+use crate::changes::ChangesTab;
+use crate::dialog::ConfirmDialog;
+use crate::history::HistoryTab;
+use crate::state::{AppState, Tab};
+use crate::toolbar::Toolbar;
+use crate::welcome::Welcome;
 
 const THEME: &str = include_str!("../assets/theme.css");
 
 fn main() {
     let window = WindowBuilder::new()
         .with_title("Mergeline")
-        .with_inner_size(LogicalSize::new(1280.0, 820.0));
+        .with_inner_size(LogicalSize::new(1280.0, 820.0))
+        .with_min_inner_size(LogicalSize::new(820.0, 520.0));
     let config = Config::new()
         .with_window(window)
         .with_background_color((0xf6, 0xf1, 0xe7, 0xff))
@@ -29,127 +41,86 @@ fn main() {
         .launch(App);
 }
 
-/// Reads the diff named by `MERGELINE_DIFF_FILE`, or generates the sample.
-fn read_diff() -> Result<String, String> {
-    match std::env::var("MERGELINE_DIFF_FILE") {
-        Ok(path) => std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}")),
-        Err(_) => {
-            let lines = std::env::var("MERGELINE_SAMPLE_LINES")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(12_000);
-            Ok(sample::diff_text(lines))
-        }
-    }
+/// The repository to open at launch: the first command-line argument, then
+/// `MERGELINE_REPO`, then the most recently opened one.
+fn startup_repo(state: &AppState) -> Option<PathBuf> {
+    std::env::args_os()
+        .nth(1)
+        .or_else(|| std::env::var_os("MERGELINE_REPO"))
+        .map(PathBuf::from)
+        .or_else(|| state.recent.peek().first().cloned())
 }
 
-/// Runs `work` off the interface thread and reports how long it took.
-async fn timed<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<(T, f64)> {
-    tokio::task::spawn_blocking(move || {
-        let started = Instant::now();
-        let value = work();
-        (value, started.elapsed().as_secs_f64() * 1000.0)
-    })
-    .await
-    .ok()
+/// Listens for window focus and the app-wide shortcuts. The script never
+/// returns: its channel to Rust closes as soon as it does.
+const WINDOW_EVENTS: &str = r#"
+    window.addEventListener('focus', () => dioxus.send('focus'));
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            dioxus.send('escape');
+        } else if ((e.metaKey || e.ctrlKey) && ['o', 'r', 'b', '1', '2'].includes(e.key.toLowerCase())) {
+            e.preventDefault();
+            dioxus.send(e.key.toLowerCase());
+        }
+    });
+    await new Promise(() => {});
+"#;
+
+async fn handle_window_event(mut state: AppState, event: &str) {
+    let open = state.repo.peek().is_some();
+    match event {
+        "o" => state.choose_and_open().await,
+        "escape" if state.confirm.peek().is_some() => state.cancel_confirm(),
+        "escape" => state.branch_menu.set(false),
+        _ if !open => {}
+        "focus" | "r" => state.refresh().await,
+        "b" => state.open_branch_menu().await,
+        "1" => state.show_tab(Tab::Changes).await,
+        "2" => state.show_tab(Tab::History).await,
+        _ => {}
+    }
 }
 
 #[component]
 fn App() -> Element {
-    let mut model = use_signal(|| None::<Rc<DiffModel>>);
-    let mut status = use_signal(|| "Loading…".to_string());
-    let cursor = use_signal(|| 0usize);
+    if std::env::var_os("MERGELINE_BENCH").is_some() {
+        return rsx! { bench::BenchScreen {} };
+    }
+    let state = use_hook(AppState::new);
+    use_context_provider(|| state);
 
     use_future(move || async move {
-        // Plain rows first, so the diff is readable while colours are computed.
-        let parsed = timed(|| {
-            read_diff().map(|text| {
-                let files = Arc::new(mergeline_git::diff::parse(&text));
-                let plain = rows::build(&files, Highlight::Skip);
-                (files, plain)
-            })
-        })
-        .await;
-        let (files, parse_ms) = match parsed {
-            Some((Ok((files, plain)), ms)) => {
-                model.set(Some(Rc::new(plain)));
-                (files, ms)
-            }
-            Some((Err(message), _)) => return status.set(message),
-            None => return status.set("loading failed".to_string()),
-        };
-        status.set(format!("read in {parse_ms:.0} ms, highlighting…"));
-
-        let Some((highlighted, highlight_ms)) =
-            timed(move || rows::build(&files, Highlight::Apply)).await
-        else {
-            return;
-        };
-        let summary = format!("read in {parse_ms:.0} ms, highlighted in {highlight_ms:.0} ms");
-        println!(
-            "loaded {} rows in {} files: {summary}",
-            highlighted.rows.len(),
-            highlighted.file_rows.len()
-        );
-        status.set(summary);
-        model.set(Some(Rc::new(highlighted)));
-        if std::env::var_os("MERGELINE_BENCH").is_some() {
-            bench::run().await;
+        if let Some(path) = startup_repo(&state) {
+            state.open(path).await;
+        }
+        if std::env::var_os("MERGELINE_E2E").is_some() {
+            e2e::run(state).await;
+        }
+    });
+    use_future(move || async move {
+        let mut events = document::eval(WINDOW_EVENTS);
+        while let Ok(event) = events.recv::<String>().await {
+            handle_window_event(state, &event).await;
         }
     });
 
-    let loaded = model();
+    let open = state.repo.read().is_some();
+    let tab = *state.tab.read();
     rsx! {
         div { class: "app",
-            header { class: "topbar",
-                h1 { "Mergeline" }
-                if let Some(model) = &loaded {
-                    span { class: "meta",
-                        b { "{model.file_rows.len()}" }
-                        " files   "
-                        span { class: "plus", "+{model.added}" }
-                        " "
-                        span { class: "minus", "−{model.removed}" }
-                    }
+            if open {
+                Toolbar {}
+                match tab {
+                    Tab::Changes => rsx! { ChangesTab {} },
+                    Tab::History => rsx! { HistoryTab {} },
                 }
-                span { class: "meta", "{status}" }
-            }
-            div { class: "body",
-                if let Some(model) = loaded {
-                    FileList { model: model.clone(), cursor }
-                    DiffView { model, cursor }
-                } else {
-                    p { class: "empty", "{status}" }
+                if *state.branch_menu.read() {
+                    BranchMenu {}
                 }
+            } else {
+                Welcome {}
             }
-        }
-    }
-}
-
-#[component]
-fn FileList(model: Rc<DiffModel>, cursor: Signal<usize>) -> Element {
-    rsx! {
-        nav { class: "files", aria_label: "Changed files",
-            h2 { "Files" }
-            for row in model.file_rows.iter().copied() {
-                if let Row::File { path, added, removed, .. } = &model.rows[row] {
-                    button {
-                        key: "{row}",
-                        class: "file-link",
-                        title: "{path}",
-                        onclick: move |_| {
-                            cursor.set(row);
-                            scroll_to(row as f64 * ROW_HEIGHT);
-                        },
-                        span { class: "name", "{path}" }
-                        span { class: "counts",
-                            span { class: "plus", "+{added}" }
-                            " "
-                            span { class: "minus", "−{removed}" }
-                        }
-                    }
-                }
-            }
+            ConfirmDialog {}
         }
     }
 }

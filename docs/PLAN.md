@@ -85,19 +85,23 @@ The `forge` crate is created in M4, when it has code to hold.
   rows with highlighting computed in Rust. If this is not good enough in
   Dioxus, the interface decision is revisited here, before more is built.
 
-### M1. Read a repository
+### M1. Read a repository (done)
 
 - Open a folder, recent repositories list.
 - Working tree status: changed, staged and untracked files.
 - Diff view for the selected file.
 
-### M2. Make commits
+### M2. Make commits (done)
 
 - Stage and unstage by file and by hunk.
 - Commit with a message; amend.
 - Discard changes, always behind a confirmation.
 
-### M3. Branches and remotes
+### M3. Branches and remotes (done)
+
+Left for later from M1 to M3: staging single hunks of new or deleted files,
+watching files while the window is in the background, a conflict resolution
+view, and asking for a password or passphrase when Git needs one.
 
 - Branch list, create, switch, delete.
 - History list with commit details and per-commit diff.
@@ -138,7 +142,11 @@ The `forge` crate is created in M4, when it has code to hold.
   the test.
 - `forge` crate: tests against recorded response fixtures; no network in CI.
 - Interface: view logic kept in plain functions and state types that test
-  without a window; end-to-end interface tests are chosen during M1.
+  without a window.
+- End to end: `scripts/e2e.sh` builds the app and lets it drive its own
+  window against a throwaway repository with a local remote, checking the
+  result with Git after each step. It needs a desktop session, so it runs by
+  hand and not in CI.
 
 ## CI while the repository is private
 

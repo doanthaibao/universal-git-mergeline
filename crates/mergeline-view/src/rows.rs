@@ -17,6 +17,10 @@ pub enum Row {
     },
     Hunk {
         header: String,
+        /// Index of the file in the diff this model was built from.
+        file: usize,
+        /// Index of the hunk within that file.
+        hunk: usize,
     },
     Line {
         kind: LineKind,
@@ -53,7 +57,7 @@ pub enum Highlight {
 pub fn build(files: &[DiffFile], highlight: Highlight) -> DiffModel {
     let mut hl = Highlighter::new();
     let mut model = DiffModel::default();
-    for file in files {
+    for (file_index, file) in files.iter().enumerate() {
         let (added, removed) = file.stats();
         model.added += added;
         model.removed += removed;
@@ -69,8 +73,10 @@ pub fn build(files: &[DiffFile], highlight: Highlight) -> DiffModel {
             Highlight::Apply => (hl.start(&file.old_path), hl.start(&file.new_path)),
             Highlight::Skip => (None, None),
         };
-        for hunk in &file.hunks {
+        for (hunk_index, hunk) in file.hunks.iter().enumerate() {
             model.rows.push(Row::Hunk {
+                file: file_index,
+                hunk: hunk_index,
                 header: format!(
                     "@@ -{},{} +{},{} @@ {}",
                     hunk.old_start, hunk.old_len, hunk.new_start, hunk.new_len, hunk.section
