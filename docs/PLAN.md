@@ -24,7 +24,7 @@ v0.1.
 
 | Area | Decision | Why |
 |---|---|---|
-| Interface | GPUI with GPUI Kit | GPU-rendered and strongest on macOS; built for an editor, so large scrolling text (diffs) is its home ground; GPUI Kit supplies the component set, accessibility hooks and UI test support. |
+| Interface | Dioxus desktop (stable 0.7 line), rendered in the system webview | Components are Rust, layout and styling are HTML and CSS, and on desktop the component code runs natively in the same process, so it calls the Git and forge crates directly with no message layer. Text selection, input methods and accessibility come from the browser engine. |
 | Git access | System `git` through a typed command layer | Behaves exactly like the user's own Git: their config, credentials, hooks and signing all apply. A library is considered later for read-heavy paths if profiling asks for it. |
 | Forge access | Direct HTTP (REST/GraphQL) behind one `Forge` trait, GitHub and GitLab from day one | Designing against two forges at once keeps the trait honest. |
 | Forge sign-in | Reuse the token from `gh` / `glab` when present; otherwise a personal access token stored in the macOS Keychain | No OAuth app to register; the app never writes a token to disk in plain text. |
@@ -32,10 +32,13 @@ v0.1.
 
 Risks accepted with these choices:
 
-- GPUI is pre-1.0. Upgrades can break the build, so the version is pinned and
+- Dioxus is pre-1.0. Upgrades can break the build, so the version is pinned and
   bumped deliberately.
+- A webview uses more memory than a GPU-native window, and renders slightly
+  differently per platform once Windows and Linux arrive.
 - Syntax-highlighted, virtualised diff rendering is the hardest interface
-  piece. Milestone 0 proves it before anything is built on top.
+  piece. Milestone 0 proves it before anything is built on top. GPUI is the
+  fallback if the proof fails.
 
 ## Architecture
 
@@ -46,10 +49,12 @@ crates/
   mergeline-core    Domain types and errors. No I/O.
   mergeline-git     Runs git, parses its output (status, diff, log, branches).
   mergeline-forge   Forge trait, GitHub and GitLab clients, token providers.
-  mergeline-app     The GPUI application: windows, views, key bindings.
+  mergeline-view    What the interface draws, without a toolkit: diff rows,
+                    syntax highlighting.
+  mergeline-app     The Dioxus desktop application: windows, views, key bindings.
 ```
 
-- `core`, `git` and `forge` do not depend on the interface crate, so they
+- `core`, `git`, `forge` and `view` do not depend on the interface crate, so they
   build and test on any platform and can be driven from tests without a
   window.
 - The interface holds no Git or forge logic. It asks the lower crates for
@@ -68,13 +73,17 @@ is designed new for this project.
 
 Each milestone ends with something that runs and is tested.
 
-### M0. Foundations
+### M0. Foundations (done)
+
+Result and measurements: [decisions/0001-interface-stack.md](decisions/0001-interface-stack.md).
+The `forge` crate is created in M4, when it has code to hold.
 
 - Workspace, formatting and lint settings, CI.
 - A window that opens with the theme tokens applied.
 - Spike: render a large diff (10,000+ lines) with syntax highlighting,
-  smooth scrolling and keyboard navigation. If this is not good enough in
-  GPUI, the interface decision is revisited here, before more is built.
+  smooth scrolling and keyboard navigation, as a virtualised list of HTML
+  rows with highlighting computed in Rust. If this is not good enough in
+  Dioxus, the interface decision is revisited here, before more is built.
 
 ### M1. Read a repository
 
@@ -128,8 +137,8 @@ Each milestone ends with something that runs and is tested.
 - `git` crate: integration tests against temporary repositories created in
   the test.
 - `forge` crate: tests against recorded response fixtures; no network in CI.
-- Interface: GPUI's headless test support for key flows (stage a hunk,
-  commit, filter the inbox).
+- Interface: view logic kept in plain functions and state types that test
+  without a window; end-to-end interface tests are chosen during M1.
 
 ## CI while the repository is private
 
@@ -137,7 +146,7 @@ Private repositories pay for runner minutes, and macOS minutes cost the most.
 
 - Every push: formatting, lint and the tests of the non-interface crates, on
   Linux.
-- macOS build and interface tests: on demand and on version tags only.
+- macOS build, lint and tests of the whole workspace: on demand.
 
 ## Public-launch checklist
 
