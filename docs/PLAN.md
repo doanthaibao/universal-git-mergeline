@@ -1,0 +1,148 @@
+# Mergeline plan
+
+## Goal
+
+A native desktop Git client, Rust end to end, that covers two jobs in one
+window: everyday local Git work, and reviewing merge/pull requests across
+GitHub and GitLab. macOS is the first platform. Windows and Linux come after
+v0.1.
+
+## Ground rules
+
+- **Written from scratch.** No code, text, screenshots, icons or other assets
+  are taken from any earlier project. Features are specified here from what
+  the app should do, then designed and implemented new.
+- **Private until ready.** The repository stays private through v0.1. The
+  public-launch checklist at the end of this file gates the switch.
+- **macOS first, portable by construction.** Platform-specific code sits
+  behind small interfaces from the start so the Windows and Linux ports add
+  code instead of rewriting it.
+- **Keyboard first, accessible.** Every action reachable without the mouse;
+  state never shown by colour alone.
+
+## Decisions
+
+| Area | Decision | Why |
+|---|---|---|
+| Interface | GPUI with GPUI Kit | GPU-rendered and strongest on macOS; built for an editor, so large scrolling text (diffs) is its home ground; GPUI Kit supplies the component set, accessibility hooks and UI test support. |
+| Git access | System `git` through a typed command layer | Behaves exactly like the user's own Git: their config, credentials, hooks and signing all apply. A library is considered later for read-heavy paths if profiling asks for it. |
+| Forge access | Direct HTTP (REST/GraphQL) behind one `Forge` trait, GitHub and GitLab from day one | Designing against two forges at once keeps the trait honest. |
+| Forge sign-in | Reuse the token from `gh` / `glab` when present; otherwise a personal access token stored in the macOS Keychain | No OAuth app to register; the app never writes a token to disk in plain text. |
+| Licence | Not chosen yet | Decided before the repository goes public. |
+
+Risks accepted with these choices:
+
+- GPUI is pre-1.0. Upgrades can break the build, so the version is pinned and
+  bumped deliberately.
+- Syntax-highlighted, virtualised diff rendering is the hardest interface
+  piece. Milestone 0 proves it before anything is built on top.
+
+## Architecture
+
+One Cargo workspace:
+
+```
+crates/
+  mergeline-core    Domain types and errors. No I/O.
+  mergeline-git     Runs git, parses its output (status, diff, log, branches).
+  mergeline-forge   Forge trait, GitHub and GitLab clients, token providers.
+  mergeline-app     The GPUI application: windows, views, key bindings.
+```
+
+- `core`, `git` and `forge` do not depend on the interface crate, so they
+  build and test on any platform and can be driven from tests without a
+  window.
+- The interface holds no Git or forge logic. It asks the lower crates for
+  data and renders it; slow work runs off the main thread.
+- Platform services (keychain, opening URLs, file dialogs) go through traits
+  with a macOS implementation first.
+
+## Design direction
+
+Warm and editorial, light first: a paper-toned canvas, warm ink, one confident
+accent, a proper interface typeface with monospace kept for code. Roomy rows
+and few borders. A dark theme is derived from the same palette. The app icon
+is designed new for this project.
+
+## Milestones
+
+Each milestone ends with something that runs and is tested.
+
+### M0. Foundations
+
+- Workspace, formatting and lint settings, CI.
+- A window that opens with the theme tokens applied.
+- Spike: render a large diff (10,000+ lines) with syntax highlighting,
+  smooth scrolling and keyboard navigation. If this is not good enough in
+  GPUI, the interface decision is revisited here, before more is built.
+
+### M1. Read a repository
+
+- Open a folder, recent repositories list.
+- Working tree status: changed, staged and untracked files.
+- Diff view for the selected file.
+
+### M2. Make commits
+
+- Stage and unstage by file and by hunk.
+- Commit with a message; amend.
+- Discard changes, always behind a confirmation.
+
+### M3. Branches and remotes
+
+- Branch list, create, switch, delete.
+- History list with commit details and per-commit diff.
+- Fetch, pull, push, with progress and readable errors.
+
+### M4. Review inbox
+
+- Accounts: detect `gh` / `glab` tokens, or add a token by hand.
+- Cross-repository list of open merge/pull requests that involve the user.
+- Filters: review state (any, reviewed or approved by me, not reviewed yet)
+  and author (any, created by me, created by others).
+- Clicking a request whose repository is not on disk offers to clone it, or
+  to open it in the browser.
+
+### M5. Review a request
+
+- Request view: description, commits, checks summary.
+- Files changed, using the same diff view as local changes.
+- Line comments and a review summary; approve and revoke approval.
+
+### M6. Ship v0.1
+
+- Settings, key binding list, light and dark theme.
+- `.app` bundle and `.dmg`, ad-hoc signed.
+- A pass on empty states, error messages and accessibility.
+
+### After v0.1
+
+- Compare versions of a request (what changed since an earlier push).
+- Mark files as viewed.
+- Bitbucket.
+- Windows, then Linux.
+- In-app updates and a signed, notarised macOS build.
+
+## Testing
+
+- `git` crate: integration tests against temporary repositories created in
+  the test.
+- `forge` crate: tests against recorded response fixtures; no network in CI.
+- Interface: GPUI's headless test support for key flows (stage a hunk,
+  commit, filter the inbox).
+
+## CI while the repository is private
+
+Private repositories pay for runner minutes, and macOS minutes cost the most.
+
+- Every push: formatting, lint and the tests of the non-interface crates, on
+  Linux.
+- macOS build and interface tests: on demand and on version tags only.
+
+## Public-launch checklist
+
+- Choose a licence.
+- Check the name against trademarks and register a domain if wanted.
+- README with screenshots taken from this app.
+- Full CI matrix switched on.
+- Signed and notarised macOS build.
