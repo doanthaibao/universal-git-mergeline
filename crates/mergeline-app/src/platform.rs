@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 /// How many recent repositories are remembered.
 const RECENT_LIMIT: usize = 12;
 
@@ -65,4 +67,90 @@ pub fn open_url(url: &str) {
         .args(arguments)
         .arg(url)
         .spawn();
+}
+
+/// Which colours the app uses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    /// Follow the operating system's light or dark appearance.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    /// The value of the page's `data-theme` attribute; empty for `System`,
+    /// which leaves the choice to the stylesheet's media query.
+    pub fn attribute(self) -> &'static str {
+        match self {
+            Theme::System => "",
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+
+    pub fn from_attribute(value: &str) -> Theme {
+        match value {
+            "light" => Theme::Light,
+            "dark" => Theme::Dark,
+            _ => Theme::System,
+        }
+    }
+}
+
+/// What the user has chosen in Settings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Settings {
+    #[serde(default)]
+    pub theme: Theme,
+}
+
+/// The saved settings, or the defaults if none were saved or they are unreadable.
+pub fn load_settings() -> Settings {
+    config_dir()
+        .and_then(|dir| std::fs::read_to_string(dir.join("settings.json")).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Saves the settings. Failing to save only costs the choice at next launch.
+pub fn save_settings(settings: Settings) {
+    if let Some(dir) = config_dir()
+        && std::fs::create_dir_all(&dir).is_ok()
+        && let Ok(text) = serde_json::to_string_pretty(&settings)
+    {
+        let _ = std::fs::write(dir.join("settings.json"), text);
+    }
+}
+
+/// The folder Mergeline keeps its files in, for display.
+pub fn config_path() -> String {
+    config_dir().map_or_else(String::new, |dir| dir.display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_round_trip_and_tolerate_missing_or_unknown_fields() {
+        let dark = Settings { theme: Theme::Dark };
+        let text = serde_json::to_string(&dark).unwrap();
+        assert_eq!(text, r#"{"theme":"dark"}"#);
+        assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), dark);
+        assert_eq!(
+            serde_json::from_str::<Settings>("{}").unwrap(),
+            Settings::default()
+        );
+        assert_eq!(
+            serde_json::from_str::<Settings>(r#"{"theme":"light","later":1}"#)
+                .unwrap()
+                .theme,
+            Theme::Light
+        );
+        assert_eq!(Theme::from_attribute(Theme::Dark.attribute()), Theme::Dark);
+        assert_eq!(Theme::from_attribute(""), Theme::System);
+    }
 }

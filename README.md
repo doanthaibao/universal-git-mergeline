@@ -3,11 +3,21 @@
 A native Git client written in Rust: local Git work and merge/pull request
 review in one window. macOS first; Windows and Linux follow.
 
-Status: early. Milestones 0 to 5 are done: local Git work and reviewing
-requests on GitHub and GitLab both work. Packaging a release is next. See
-[docs/PLAN.md](docs/PLAN.md).
+Status: version 0.1, macOS. Local Git work and reviewing requests on GitHub
+and GitLab both work. See [docs/PLAN.md](docs/PLAN.md) for what comes next.
 
-## Run it
+## Get the app
+
+```sh
+scripts/bundle.sh --universal
+open target/bundle/Mergeline.app          # or drag it out of the .dmg beside it
+```
+
+This builds `Mergeline.app` and a `.dmg` for Apple silicon and Intel. The app
+is ad-hoc signed and not notarised: it runs on the Mac that built it, and on
+another Mac after you allow it once (right-click the app, then Open).
+
+To run it without packaging:
 
 ```sh
 cargo run --release -p mergeline-app            # opens the last repository
@@ -30,6 +40,8 @@ cargo run --release -p mergeline-app -- ~/code/project
   and its diff, without cloning the repository.
 - Comment on a request or on a line of its diff, reply in a thread, approve,
   and take an approval back.
+- Light and dark themes, following the system or chosen in Settings (⌘,),
+  which also lists every shortcut.
 
 ## Signing in to GitHub and GitLab
 
@@ -52,6 +64,7 @@ are checked for now.
 | | ⌘R | Re-read the repository |
 | | ⌘1 / ⌘2 | Changes / History |
 | | ⌘3 | Reviews |
+| | ⌘, | Settings |
 | | ⌘B | Branch menu |
 | File list | ↑ ↓ | Select a file |
 | | Enter | Stage or unstage it |
@@ -90,6 +103,7 @@ are checked for now.
 
 ```sh
 cargo test --workspace     # unit tests, and Git tests against temporary repositories
+scripts/check_contrast.py  # both themes' text colours meet WCAG AA on their backgrounds
 ./scripts/e2e.sh           # drives the real window against a throwaway repository
                            # and a stand-in forge; posts nothing real
 

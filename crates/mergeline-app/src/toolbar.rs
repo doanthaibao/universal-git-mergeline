@@ -116,8 +116,24 @@ pub fn Toolbar() -> Element {
                     "Refresh"
                 }
             }
+            SettingsButton {}
         }
         NoticeBar {}
+    }
+}
+
+/// Opens Settings. Shown on every screen.
+#[component]
+pub fn SettingsButton() -> Element {
+    let mut state = use_context::<AppState>();
+    rsx! {
+        button {
+            class: "action quiet",
+            "data-testid": "open-settings",
+            title: "Settings (⌘,)",
+            onclick: move |_| state.settings_open.set(true),
+            "Settings"
+        }
     }
 }
 

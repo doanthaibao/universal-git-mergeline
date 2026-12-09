@@ -5,7 +5,11 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-cargo build --release -p mergeline-app
+# MERGELINE_BIN checks another build, such as the one inside Mergeline.app.
+if [[ -z "${MERGELINE_BIN:-}" ]]; then
+  cargo build --release -p mergeline-app
+  MERGELINE_BIN="$PWD/target/release/mergeline"
+fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -45,4 +49,4 @@ done
 MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" \
   MERGELINE_GITHUB_API="http://127.0.0.1:$port/gh" GITHUB_TOKEN=mock-token \
   MERGELINE_GITLAB_API="http://127.0.0.1:$port/gl" GITLAB_TOKEN=mock-token \
-  ./target/release/mergeline "$repo"
+  "$MERGELINE_BIN" "$repo"

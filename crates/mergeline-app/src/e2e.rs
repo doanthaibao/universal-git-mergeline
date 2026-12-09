@@ -448,7 +448,51 @@ async fn steps(repo: PathBuf, report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     report("closing returns to the welcome screen; a recent entry reopens it");
+    settings_steps(report).await?;
     review_steps(report).await
+}
+
+/// The Settings dialog and the theme it switches.
+async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
+    let background =
+        |rgb: &str| format!("getComputedStyle(document.body).backgroundColor === {rgb:?}");
+    let saved = || {
+        std::env::var_os("MERGELINE_CONFIG_DIR")
+            .and_then(|dir| std::fs::read_to_string(Path::new(&dir).join("settings.json")).ok())
+            .unwrap_or_default()
+    };
+    js("window.dispatchEvent(new KeyboardEvent('keydown', { key: ',', metaKey: true })); return true;").await?;
+    wait_for(
+        "Settings to open with Cmd+comma",
+        &exists("[data-testid=settings]"),
+    )
+    .await?;
+    choose("[data-testid=theme]", "dark").await?;
+    wait_for("the dark background", &background("rgb(31, 27, 24)")).await?;
+    wait_until("the choice saved", || saved().contains("\"dark\"")).await?;
+    choose("[data-testid=theme]", "light").await?;
+    wait_for("the light background", &background("rgb(246, 241, 231)")).await?;
+    choose("[data-testid=theme]", "").await?;
+    wait_for(
+        "the forced theme removed",
+        "!('theme' in document.documentElement.dataset)",
+    )
+    .await?;
+    wait_until("the system choice saved", || saved().contains("\"system\"")).await?;
+    wait_for(
+        "the shortcut list",
+        "document.querySelectorAll('[data-testid=settings] .keys tr').length >= 15",
+    )
+    .await?;
+    js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;")
+        .await?;
+    wait_for(
+        "Escape to close Settings",
+        &format!("!{}", exists("[data-testid=settings]")),
+    )
+    .await?;
+    report("Settings switches between dark, light and system themes and saves the choice");
+    Ok(())
 }
 
 /// Picks an option of a `<select>` the way a user's change event would.

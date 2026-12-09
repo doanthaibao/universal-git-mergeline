@@ -33,6 +33,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all --check
+      - name: Theme contrast
+        run: python3 scripts/check_contrast.py
       - name: Lint
         run: cargo clippy --workspace --exclude mergeline-app --all-targets -- -D warnings
       - name: Test

@@ -10,6 +10,7 @@ mod history;
 mod platform;
 mod review;
 mod review_state;
+mod settings;
 mod state;
 mod toolbar;
 mod welcome;
@@ -25,11 +26,28 @@ use crate::dialog::ConfirmDialog;
 use crate::history::HistoryTab;
 use crate::review::ReviewScreen;
 use crate::review_state::ReviewState;
+use crate::settings::SettingsDialog;
 use crate::state::{AppState, Tab};
 use crate::toolbar::Toolbar;
 use crate::welcome::Welcome;
 
 const THEME: &str = include_str!("../assets/theme.css");
+/// The dark theme's colour declarations, without a selector.
+const DARK: &str = include_str!("../assets/dark.css");
+
+/// The page's head: the stylesheet, the dark colours under both the selector
+/// for a forced dark theme and the system's dark appearance, and the saved
+/// theme applied before anything is drawn.
+fn head(theme: platform::Theme) -> String {
+    let forced = match theme.attribute() {
+        "" => String::new(),
+        name => format!("<script>document.documentElement.dataset.theme = '{name}';</script>"),
+    };
+    format!(
+        "<style>{THEME}\n:root[data-theme=\"dark\"] {{ {DARK} }}\n\
+         @media (prefers-color-scheme: dark) {{ :root:not([data-theme=\"light\"]) {{ {DARK} }} }}</style>{forced}"
+    )
+}
 
 fn main() {
     let window = WindowBuilder::new()
@@ -39,7 +57,7 @@ fn main() {
     let config = Config::new()
         .with_window(window)
         .with_background_color((0xf6, 0xf1, 0xe7, 0xff))
-        .with_custom_head(format!("<style>{THEME}</style>"));
+        .with_custom_head(head(platform::load_settings().theme));
     dioxus::LaunchBuilder::desktop()
         .with_cfg(config)
         .launch(App);
@@ -62,7 +80,7 @@ const WINDOW_EVENTS: &str = r#"
     window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             dioxus.send('escape');
-        } else if ((e.metaKey || e.ctrlKey) && ['o', 'r', 'b', '1', '2', '3'].includes(e.key.toLowerCase())) {
+        } else if ((e.metaKey || e.ctrlKey) && ['o', 'r', 'b', '1', '2', '3', ','].includes(e.key.toLowerCase())) {
             e.preventDefault();
             dioxus.send(e.key.toLowerCase());
         }
@@ -74,6 +92,8 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
     let open = state.repo.peek().is_some();
     let reviewing = *reviews.open.peek();
     match event {
+        "," => state.settings_open.set(true),
+        "escape" if *state.settings_open.peek() => state.settings_open.set(false),
         "3" => reviews.show(),
         "r" if reviewing => reviews.refresh().await,
         "escape" if reviewing => reviews.hide(),
@@ -144,6 +164,7 @@ fn App() -> Element {
                 Welcome {}
             }
             ConfirmDialog {}
+            SettingsDialog {}
         }
     }
 }

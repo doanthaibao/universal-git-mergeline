@@ -133,6 +133,8 @@ pub struct AppState {
     pub busy: Signal<Option<String>>,
     pub confirm: Signal<Option<Confirm>>,
     pub branch_menu: Signal<bool>,
+    pub settings_open: Signal<bool>,
+    pub theme: Signal<platform::Theme>,
     pub branches: Signal<Vec<Branch>>,
     pub commits: Signal<Vec<Commit>>,
     /// Every commit has been loaded; there is no further page.
@@ -160,6 +162,8 @@ impl AppState {
             busy: Signal::new(None),
             confirm: Signal::new(None),
             branch_menu: Signal::new(false),
+            settings_open: Signal::new(false),
+            theme: Signal::new(platform::load_settings().theme),
             branches: Signal::new(Vec::new()),
             commits: Signal::new(Vec::new()),
             commits_complete: Signal::new(false),
@@ -186,6 +190,17 @@ impl AppState {
             error: false,
             text: text.into(),
         }));
+    }
+
+    /// Changes the theme now and remembers it for the next launch.
+    pub fn set_theme(mut self, theme: platform::Theme) {
+        self.theme.set(theme);
+        platform::save_settings(platform::Settings { theme });
+        let script = match theme.attribute() {
+            "" => "delete document.documentElement.dataset.theme;".to_string(),
+            name => format!("document.documentElement.dataset.theme = '{name}';"),
+        };
+        document::eval(&script);
     }
 
     // ---- Opening and refreshing -------------------------------------------

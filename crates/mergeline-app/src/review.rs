@@ -99,6 +99,7 @@ pub fn ReviewScreen() -> Element {
                 onclick: move |_| async move { state.refresh().await },
                 if loading { "Loading…" } else { "Refresh" }
             }
+            crate::toolbar::SettingsButton {}
         }
         ReviewNotice {}
         div { class: "reviews",

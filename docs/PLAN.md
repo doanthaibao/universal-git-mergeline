@@ -132,7 +132,10 @@ How M4 and M5 turned out differently from the plan above:
 - Files changed, using the same diff view as local changes.
 - Line comments and a review summary; approve and revoke approval.
 
-### M6. Ship v0.1
+### M6. Ship v0.1 (done)
+
+`scripts/bundle.sh` builds the app and disk image. The release workflow that
+runs it on a version tag has not been run yet, to save paid macOS minutes.
 
 - Settings, key binding list, light and dark theme.
 - `.app` bundle and `.dmg`, ad-hoc signed.

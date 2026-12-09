@@ -4,7 +4,7 @@ use dioxus::prelude::*;
 
 use crate::review_state::ReviewState;
 use crate::state::AppState;
-use crate::toolbar::NoticeBar;
+use crate::toolbar::{NoticeBar, SettingsButton};
 
 #[component]
 pub fn Welcome() -> Element {
@@ -30,6 +30,7 @@ pub fn Welcome() -> Element {
                 onclick: move |_| reviews.show(),
                 "Review requests on GitHub and GitLab"
             }
+            SettingsButton {}
             NoticeBar {}
             if !recent.is_empty() {
                 section { class: "recent", aria_label: "Recent repositories",
