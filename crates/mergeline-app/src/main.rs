@@ -137,6 +137,9 @@ fn App() -> Element {
         if std::env::var_os("MERGELINE_E2E").is_some() {
             e2e::run(state).await;
         }
+        if std::env::var("MERGELINE_PROBE").as_deref() == Ok("reviews") {
+            e2e::probe_reviews().await;
+        }
     });
     use_future(move || async move {
         let mut events = document::eval(WINDOW_EVENTS);

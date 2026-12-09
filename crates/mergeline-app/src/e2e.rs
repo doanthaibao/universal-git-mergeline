@@ -855,3 +855,36 @@ pub async fn run(state: AppState) {
         }
     }
 }
+
+/// A read-only look at the Reviews screen with the machine's real sign-ins:
+/// opens it, waits for the inbox, and prints the accounts and the requests
+/// the page shows. Run with `MERGELINE_PROBE=reviews`. Posts nothing.
+pub async fn probe_reviews() {
+    let shown = async {
+        click("[data-testid=open-reviews]").await?;
+        for _ in 0..600 {
+            let done = js("return !!document.querySelector('[data-testid=account]') \
+                && document.querySelector('[data-testid=review-refresh]').textContent.trim() === 'Refresh';")
+            .await?;
+            if done == Value::Bool(true) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        js("return { \
+            accounts: [...document.querySelectorAll('[data-testid=account]')].map((el) => el.textContent.trim()), \
+            requests: [...document.querySelectorAll('[data-testid=request-row]')].map((el) => el.dataset.id + ' | ' + el.querySelector('.request-tags').textContent.trim()), \
+            notice: document.querySelector('[data-testid=review-notice]').textContent.trim(), \
+        };")
+        .await
+    }
+    .await;
+    match shown {
+        Ok(value) => println!(
+            "{}",
+            serde_json::to_string_pretty(&value).unwrap_or_default()
+        ),
+        Err(why) => println!("probe failed: {why}"),
+    }
+    std::process::exit(0);
+}
