@@ -72,7 +72,12 @@ staging="$out/dmg"
 mkdir -p "$staging"
 cp -R "$app" "$staging/"
 ln -s /Applications "$staging/Applications"
-hdiutil create -quiet -volname "Mergeline $version" -srcfolder "$staging" -ov -format UDZO "$dmg"
+# hdiutil now and then fails with "Resource busy" right after the copy.
+for attempt in 1 2 3; do
+  hdiutil create -quiet -volname "Mergeline $version" -srcfolder "$staging" -ov -format UDZO "$dmg" && break
+  [[ "$attempt" == 3 ]] && { echo "hdiutil could not create the disk image" >&2; exit 1; }
+  sleep 2
+done
 rm -rf "$staging"
 
 echo "app: $app"
