@@ -1,7 +1,7 @@
 //! The diff view: a virtualised list of fixed-height rows. Only the rows near
 //! the viewport exist in the page, so a diff of any length scrolls the same.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -97,7 +97,8 @@ fn key_target(key: &Key, cursor: usize, page: usize, model: &DiffModel) -> Optio
 ///
 /// `marks` gives, per row, how many comments are attached to it. `on_cursor`
 /// hears the row the cursor moves to, by key or by click, and `on_comment`
-/// hears the row when `c` is pressed.
+/// hears the row when `c` is pressed. `viewed` holds the file-header rows
+/// to mark as viewed, and `on_viewed` hears the row when `v` is pressed.
 #[component]
 pub fn DiffView(
     model: Rc<DiffModel>,
@@ -106,6 +107,8 @@ pub fn DiffView(
     #[props(default)] marks: Rc<HashMap<usize, usize>>,
     #[props(default)] on_cursor: Option<EventHandler<usize>>,
     #[props(default)] on_comment: Option<EventHandler<usize>>,
+    #[props(default)] viewed: Rc<HashSet<usize>>,
+    #[props(default)] on_viewed: Option<EventHandler<usize>>,
 ) -> Element {
     let mut cursor = use_signal(|| 0usize);
     let mut first = use_signal(|| 0usize);
@@ -158,6 +161,13 @@ pub fn DiffView(
                         return;
                     }
                 }
+                if let (Key::Character(c), Some(handler)) = (e.key(), on_viewed)
+                    && c == "v"
+                {
+                    e.prevent_default();
+                    handler.call(*cursor.peek());
+                    return;
+                }
                 if let (Key::Character(c), Some(handler)) = (e.key(), on_comment)
                     && c == "c"
                 {
@@ -201,6 +211,7 @@ pub fn DiffView(
                             ops: ops.clone(),
                             on_hunk,
                             comments: marks.get(&index).copied().unwrap_or(0),
+                            viewed: viewed.contains(&index),
                             on_pick: move |_| {
                                 cursor.set(index);
                                 if let Some(handler) = on_cursor {
@@ -222,6 +233,7 @@ fn RowView(
     ops: Vec<HunkOp>,
     on_hunk: Option<EventHandler<(HunkOp, usize, usize)>>,
     comments: usize,
+    viewed: bool,
     on_pick: EventHandler<()>,
 ) -> Element {
     let cursor_class = if cursor { " cursor" } else { "" };
@@ -240,7 +252,13 @@ fn RowView(
                 FileStatus::Renamed => "Renamed",
             };
             rsx! {
-                div { class: "row file{cursor_class}", role: "listitem",
+                div {
+                    class: "row file{cursor_class}",
+                    role: "listitem",
+                    onclick: move |_| on_pick.call(()),
+                    if viewed {
+                        span { class: "tag", "data-testid": "viewed-tag", "Viewed" }
+                    }
                     span { class: "status", "{status}" }
                     span { "{path}" }
                     if binary {

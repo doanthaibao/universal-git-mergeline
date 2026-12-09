@@ -304,3 +304,12 @@ h1, h2, p { margin: 0; }
 .keys td { padding: 3px 8px 3px 0; vertical-align: top; }
 .keys td:first-child { color: var(--ink-soft); white-space: nowrap; }
 kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); font: 12px var(--font-code); white-space: nowrap; }
+
+/* Request files: comparison, file index, viewed marks */
+.files-bar { display: flex; align-items: center; gap: 12px; padding: 8px 18px; border-bottom: 1px solid var(--rule); }
+.files-body { display: flex; flex: 1; min-height: 0; }
+.file-index { width: 240px; flex: none; overflow-y: auto; padding: 8px; background: var(--paper-sunk); border-right: 1px solid var(--rule); }
+.file-entry { display: flex; align-items: center; gap: 6px; }
+.file-jump { flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+.file-jump:hover { background: var(--paper); }
+.file-jump.seen { color: var(--ink-faint); }

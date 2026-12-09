@@ -107,6 +107,18 @@ pub struct RequestDetail {
     pub approvers: Vec<String>,
 }
 
+/// An earlier state of a request that its current state can be compared with:
+/// a push on GitLab, a commit on GitHub.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    /// What to call it in a list, e.g. `Version 2` or a commit's title.
+    pub label: String,
+    /// The request's head commit at that point.
+    pub sha: String,
+    /// When it was pushed or committed, in seconds since the Unix epoch.
+    pub created: i64,
+}
+
 /// Which version of a file a line belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Side {

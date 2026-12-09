@@ -141,10 +141,17 @@ runs it on a version tag has not been run yet, to save paid macOS minutes.
 - `.app` bundle and `.dmg`, ad-hoc signed.
 - A pass on empty states, error messages and accessibility.
 
+### M7. Compare versions and viewed files (done)
+
+- Compare a request's current state with an earlier one: GitLab's stored
+  versions, one per push; on GitHub, which keeps no record of pushes, any
+  earlier commit of the request.
+- Mark files as viewed, by a box in the file list or the `v` key. The mark
+  is stored with a fingerprint of the file's diff, so later changes to the
+  file clear it. Marks are local; they are not synced with GitHub's own.
+
 ### After v0.1
 
-- Compare versions of a request (what changed since an earlier push).
-- Mark files as viewed.
 - Bitbucket.
 - Windows, then Linux.
 - In-app updates and a signed, notarised macOS build.

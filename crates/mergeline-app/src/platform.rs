@@ -125,6 +125,27 @@ pub fn save_settings(settings: Settings) {
     }
 }
 
+/// Viewed marks: request label → file path → fingerprint of the diff that
+/// was marked.
+pub type ViewedStore = std::collections::HashMap<String, std::collections::HashMap<String, String>>;
+
+pub fn load_viewed() -> ViewedStore {
+    config_dir()
+        .and_then(|dir| std::fs::read_to_string(dir.join("viewed.json")).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Saves the viewed marks. Failing to save only costs the marks at next launch.
+pub fn save_viewed(store: &ViewedStore) {
+    if let Some(dir) = config_dir()
+        && std::fs::create_dir_all(&dir).is_ok()
+        && let Ok(text) = serde_json::to_string(store)
+    {
+        let _ = std::fs::write(dir.join("viewed.json"), text);
+    }
+}
+
 /// The folder Mergeline keeps its files in, for display.
 pub fn config_path() -> String {
     config_dir().map_or_else(String::new, |dir| dir.display().to_string())

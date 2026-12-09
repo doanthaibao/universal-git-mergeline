@@ -6,12 +6,20 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 use mergeline_core::diff::LineKind;
 use mergeline_core::review::{
-    Anchor, ForgeKind, LineTarget, Request, RequestDetail, RequestId, Side, Thread,
+    Anchor, ForgeKind, LineTarget, Request, RequestDetail, RequestId, Side, Thread, Version,
 };
 use mergeline_forge::{Account, Forge, ForgeResult, connect, default_accounts};
 use mergeline_view::rows::Row;
+use mergeline_view::viewed::fingerprint;
+
+use crate::platform::{self, ViewedStore};
 
 use crate::state::{LoadedDiff, Notice, blocking, bump, present};
+
+/// The key a request's viewed marks are stored under.
+fn store_key(id: &RequestId) -> String {
+    format!("{}/{}", id.host, id.label())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReviewFilter {
@@ -156,6 +164,12 @@ pub struct ReviewState {
     pub threads: Signal<Vec<Thread>>,
     pub diff: Signal<Option<LoadedDiff>>,
     generation: Signal<u64>,
+    /// Earlier states of the open request that it can be compared with.
+    pub versions: Signal<Vec<Version>>,
+    /// The earlier state the diff is compared against; `None` shows all changes.
+    pub since: Signal<Option<Version>>,
+    /// Viewed marks for every request, as saved on disk.
+    viewed: Signal<ViewedStore>,
     pub pane: Signal<Pane>,
     /// The diff row the cursor is on, in the Files pane.
     pub cursor_row: Signal<usize>,
@@ -180,6 +194,9 @@ impl ReviewState {
             threads: Signal::new(Vec::new()),
             diff: Signal::new(None),
             generation: Signal::new(0),
+            versions: Signal::new(Vec::new()),
+            since: Signal::new(None),
+            viewed: Signal::new(platform::load_viewed()),
             pane: Signal::new(Pane::Conversation),
             cursor_row: Signal::new(0),
             sending: Signal::new(false),
@@ -273,6 +290,8 @@ impl ReviewState {
             self.detail.set(None);
             self.threads.set(Vec::new());
             self.diff.set(None);
+            self.versions.set(Vec::new());
+            self.since.set(None);
         }
     }
 
@@ -294,11 +313,16 @@ impl ReviewState {
         self.detail.set(None);
         self.threads.set(Vec::new());
         self.diff.set(None);
+        self.versions.set(Vec::new());
+        self.since.set(None);
         self.cursor_row.set(0);
         self.notice.set(None);
 
-        let (for_detail, for_threads) = (client.clone(), client.clone());
-        let (detail_id, threads_id, diff_id) = (id.clone(), id.clone(), id);
+        let (for_detail, for_threads, for_versions) =
+            (client.clone(), client.clone(), client.clone());
+        let (detail_id, threads_id, versions_id, diff_id) =
+            (id.clone(), id.clone(), id.clone(), id);
+        let versions = tokio::task::spawn_blocking(move || for_versions.versions(&versions_id));
         let detail = tokio::task::spawn_blocking(move || for_detail.detail(&detail_id));
         let threads = tokio::task::spawn_blocking(move || for_threads.threads(&threads_id));
         let diff = tokio::task::spawn_blocking(move || client.diff(&diff_id));
@@ -321,6 +345,89 @@ impl ReviewState {
             Ok(Err(err)) if current(&self) => self.fail(err),
             _ => {}
         }
+        // Comparing versions is an extra: without the list the request still
+        // opens, so a failure here is not reported.
+        if let Ok(Ok(versions)) = versions.await
+            && current(&self)
+        {
+            self.versions.set(versions);
+        }
+    }
+
+    /// Shows what changed since an earlier state (`sha` of one of
+    /// [`Self::versions`]), or all of the request's changes for `None`.
+    pub async fn compare_since(mut self, sha: Option<String>) {
+        let since = sha.and_then(|sha| self.versions.peek().iter().find(|v| v.sha == sha).cloned());
+        let detail = self.detail.peek().clone();
+        let (Some(detail), Some(client)) = (
+            detail.clone(),
+            detail.and_then(|d| self.client_for(&d.request.id)),
+        ) else {
+            return;
+        };
+        let generation = bump(&mut self.generation);
+        self.since.set(since.clone());
+        self.diff.set(None);
+        self.cursor_row.set(0);
+        let id = detail.request.id.clone();
+        let loaded = blocking(move || match since {
+            Some(version) => client.diff_since(&id, &version.sha, &detail.head_sha),
+            None => client.diff(&id),
+        })
+        .await;
+        if generation != *self.generation.peek() {
+            return;
+        }
+        match loaded {
+            Ok(files) => present(self.diff, self.generation, generation, files).await,
+            Err(err) => self.fail(err),
+        }
+    }
+
+    /// The paths of the open request's files that are marked viewed and have
+    /// not changed since. Empty while comparing with an earlier version: the
+    /// marks belong to the request's whole diff.
+    pub fn viewed_paths(&self) -> std::collections::HashSet<String> {
+        let (Some(id), Some(diff)) = (self.selected.read().clone(), self.diff.read().clone())
+        else {
+            return Default::default();
+        };
+        if self.since.read().is_some() {
+            return Default::default();
+        }
+        let store = self.viewed.read();
+        let Some(marks) = store.get(&store_key(&id)) else {
+            return Default::default();
+        };
+        diff.files
+            .iter()
+            .filter(|file| marks.get(file.display_path()) == Some(&fingerprint(file)))
+            .map(|file| file.display_path().to_string())
+            .collect()
+    }
+
+    /// Marks the file at `index` of the open diff as viewed, or clears the mark.
+    pub fn toggle_viewed(mut self, index: usize) {
+        let (Some(id), Some(diff)) = (self.selected.peek().clone(), self.diff.peek().clone())
+        else {
+            return;
+        };
+        if self.since.peek().is_some() {
+            return;
+        }
+        let Some(file) = diff.files.get(index) else {
+            return;
+        };
+        let path = file.display_path().to_string();
+        let print = fingerprint(file);
+        let mut store = self.viewed.write();
+        let marks = store.entry(store_key(&id)).or_default();
+        if marks.get(&path) == Some(&print) {
+            marks.remove(&path);
+        } else {
+            marks.insert(path, print);
+        }
+        platform::save_viewed(&store);
     }
 
     /// Re-reads the open request's details and conversation after a change,
@@ -575,5 +682,36 @@ rename to new.rs
             "an unchanged line answers to both sides"
         );
         assert_eq!(rows.len(), 3, "a line outside the diff has no row");
+    }
+}
+
+/// The index in `diff.files` of the file that `row` belongs to.
+pub fn file_at(diff: &LoadedDiff, row: usize) -> Option<usize> {
+    let position = diff.model.file_rows.partition_point(|start| *start <= row);
+    position.checked_sub(1)
+}
+
+#[cfg(test)]
+mod file_tests {
+    use super::*;
+    use mergeline_view::rows::{self, Highlight};
+    use std::rc::Rc;
+
+    #[test]
+    fn a_row_belongs_to_the_file_whose_header_is_at_or_above_it() {
+        let files = mergeline_git::diff::parse(
+            "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1 +1 @@\n-x\n+y\n\
+             diff --git a/b b/b\n--- a/b\n+++ b/b\n@@ -1 +1 @@\n-x\n+y\n",
+        );
+        let model = rows::build(&files, Highlight::Skip);
+        let diff = LoadedDiff {
+            files: Arc::new(files),
+            model: Rc::new(model),
+        };
+        // Rows: 0 file a, 1 hunk, 2-3 lines, 4 file b, 5 hunk, 6-7 lines.
+        assert_eq!(file_at(&diff, 0), Some(0));
+        assert_eq!(file_at(&diff, 3), Some(0));
+        assert_eq!(file_at(&diff, 4), Some(1));
+        assert_eq!(file_at(&diff, 7), Some(1));
     }
 }

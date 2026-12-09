@@ -38,6 +38,11 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("Diff", "s", "Stage or unstage the hunk under the cursor"),
     ("Diff", "d", "Discard that hunk (asks first)"),
     ("Request diff", "c", "Comment on the line under the cursor"),
+    (
+        "Request diff",
+        "v",
+        "Mark the file under the cursor as viewed, or clear the mark",
+    ),
     ("Comment box", "⌘↩", "Send"),
     (
         "Branch menu",

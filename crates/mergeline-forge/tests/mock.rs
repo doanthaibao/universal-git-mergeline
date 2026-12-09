@@ -683,3 +683,90 @@ fn long_lists_are_read_page_by_page() {
     let forge = GitLab::new(&server.base, "example.test", "t");
     assert_eq!(forge.inbox().unwrap().len(), 130);
 }
+
+// ---- Comparing versions ----------------------------------------------------
+
+#[test]
+fn github_versions_are_the_commits_before_the_last() {
+    let commit = |sha: &str, message: &str, date: &str| json!({ "sha": sha, "commit": { "message": message, "author": { "name": "Ada", "date": date } }, "author": null });
+    let diff = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-two\n+three\n";
+    let server = Server::start(vec![
+        (
+            "GET /repos/acme/app/pulls/7/commits",
+            200,
+            json!([
+                commit("1111111aaaa", "First\n\nbody", "2026-01-01T00:00:00Z"),
+                commit("2222222bbbb", "Second", "2026-01-02T00:00:00Z"),
+                commit("3333333cccc", "Third", "2026-01-03T00:00:00Z")
+            ])
+            .to_string(),
+        ),
+        (
+            "GET /repos/acme/app/compare/2222222bbbb...3333333cccc",
+            200,
+            diff.to_string(),
+        ),
+    ]);
+    let forge = GitHub::new(&server.base, "example.test", "t");
+    let request = id(ForgeKind::GitHub, "acme/app", 7);
+    let versions = forge.versions(&request).unwrap();
+    let labels: Vec<_> = versions
+        .iter()
+        .map(|v| (v.label.as_str(), v.sha.as_str()))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            ("After 2222222 Second", "2222222bbbb"),
+            ("After 1111111 First", "1111111aaaa")
+        ],
+        "newest first, and the head commit is not a point to compare from"
+    );
+    assert_eq!(versions[0].created, 1_767_312_000);
+
+    let files = forge
+        .diff_since(&request, "2222222bbbb", "3333333cccc")
+        .unwrap();
+    assert_eq!(files[0].hunks[0].lines[1].text, "three");
+    assert_eq!(
+        server
+            .last("GET", "/compare/2222222bbbb...3333333cccc")
+            .accept,
+        "application/vnd.github.diff"
+    );
+}
+
+#[test]
+fn gitlab_versions_are_the_pushes_before_the_current_one() {
+    let version =
+        |head: &str, at: &str| json!({ "id": 1, "head_commit_sha": head, "created_at": at });
+    let server = Server::start(vec![
+        (
+            "GET /projects/group%2Fsub%2Fapp/merge_requests/2/versions",
+            200,
+            json!([
+                version("head3", "2026-01-03T00:00:00Z"),
+                version("head2", "2026-01-02T00:00:00Z"),
+                version("head1", "2026-01-01T00:00:00Z")
+            ])
+            .to_string(),
+        ),
+        (
+            "GET /projects/group%2Fsub%2Fapp/repository/compare?from=head2&to=head3&straight=true",
+            200,
+            json!({ "diffs": [{ "old_path": "main.go", "new_path": "main.go", "diff": "@@ -1 +1 @@\n-two\n+three\n" }] })
+                .to_string(),
+        ),
+    ]);
+    let forge = GitLab::new(&server.base, "example.test", "t");
+    let request = id(ForgeKind::GitLab, "group/sub/app", 2);
+    let versions = forge.versions(&request).unwrap();
+    let labels: Vec<_> = versions
+        .iter()
+        .map(|v| (v.label.as_str(), v.sha.as_str()))
+        .collect();
+    assert_eq!(labels, [("Version 2", "head2"), ("Version 1", "head1")]);
+
+    let files = forge.diff_since(&request, "head2", "head3").unwrap();
+    assert_eq!(files[0].stats(), (1, 1));
+}

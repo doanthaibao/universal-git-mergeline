@@ -52,6 +52,25 @@ fn read_everything(forge: &dyn Forge) {
         .sum();
     println!("  diff: {} files, {lines} lines", diff.len());
     assert!(!diff.is_empty(), "an open request changes something");
+    for request in &inbox {
+        let versions = forge.versions(&request.id).expect("versions");
+        println!(
+            "  {}: {} earlier versions",
+            request.id.label(),
+            versions.len()
+        );
+        if let Some(version) = versions.first() {
+            let head = forge.detail(&request.id).expect("detail").head_sha;
+            let since = forge
+                .diff_since(&request.id, &version.sha, &head)
+                .expect("diff since");
+            println!(
+                "    since {:?}: {} files changed",
+                version.label,
+                since.len()
+            );
+        }
+    }
     let threads = forge.threads(&first.id).expect("threads");
     println!("  {} threads", threads.len());
     for thread in threads.iter().take(5) {

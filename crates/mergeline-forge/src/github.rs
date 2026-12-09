@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use mergeline_core::diff::DiffFile;
 use mergeline_core::review::{
     Anchor, Checks, Comment, ForgeKind, LineTarget, Request, RequestCommit, RequestDetail,
-    RequestId, Side, Thread, parse_timestamp,
+    RequestId, Side, Thread, Version, parse_timestamp,
 };
 use mergeline_core::unified;
 use serde::Deserialize;
@@ -91,6 +91,8 @@ struct CommitBody {
 #[derive(Deserialize)]
 struct CommitAuthor {
     name: String,
+    #[serde(default)]
+    date: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -354,6 +356,46 @@ impl Forge for GitHub {
         let text = self
             .http
             .get_text(&Self::pull_path(id), "application/vnd.github.diff")?;
+        Ok(unified::parse(&text))
+    }
+
+    /// GitHub keeps no record of pushes, so each commit but the last is a
+    /// point to compare from: "what changed after this commit".
+    fn versions(&self, id: &RequestId) -> ForgeResult<Vec<Version>> {
+        let commits: Vec<PullCommit> = self
+            .http
+            .get_all(&format!("{}/commits", Self::pull_path(id)))?;
+        let earlier = commits.len().saturating_sub(1);
+        Ok(commits
+            .into_iter()
+            .take(earlier)
+            .rev()
+            .map(|commit| Version {
+                label: format!(
+                    "After {} {}",
+                    &commit.sha[..commit.sha.len().min(7)],
+                    commit.commit.message.lines().next().unwrap_or_default()
+                ),
+                created: commit
+                    .commit
+                    .author
+                    .and_then(|author| author.date)
+                    .map_or(0, |date| time(&date)),
+                sha: commit.sha,
+            })
+            .collect())
+    }
+
+    fn diff_since(&self, id: &RequestId, from: &str, head: &str) -> ForgeResult<Vec<DiffFile>> {
+        let text = self.http.get_text(
+            &format!(
+                "repos/{}/compare/{}...{}",
+                id.repo,
+                encode(from),
+                encode(head)
+            ),
+            "application/vnd.github.diff",
+        )?;
         Ok(unified::parse(&text))
     }
 

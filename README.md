@@ -40,6 +40,10 @@ cargo run --release -p mergeline-app -- ~/code/project
   and its diff, without cloning the repository.
 - Comment on a request or on a line of its diff, reply in a thread, approve,
   and take an approval back.
+- Narrow a request's diff to what changed since an earlier point: a stored
+  version on GitLab (one per push), an earlier commit on GitHub.
+- Mark files of a request as viewed. A file whose diff changes afterwards
+  shows as unviewed again. The marks are kept on this Mac only.
 - Light and dark themes, following the system or chosen in Settings (⌘,),
   which also lists every shortcut.
 
@@ -78,6 +82,7 @@ are checked for now.
 | Reviews | ↑ ↓ | Select a request |
 | | Esc | Back to the repository |
 | Request diff | c | Comment on the line under the cursor |
+| | v | Mark the file under the cursor as viewed, or clear the mark |
 | Comment box | ⌘↩ | Send |
 
 ## Limits to know about
@@ -93,6 +98,9 @@ are checked for now.
   rendered yet.
 - A review can approve or comment. Requesting changes, resolving threads,
   editing and deleting comments, and merging are done on the forge.
+- While a diff is compared with an earlier version, comments and viewed
+  marks are set aside; they belong to the request's whole diff. The
+  comparison always runs to the request's current head.
 - GitHub has no "unapprove": taking an approval back dismisses it, which
   GitHub allows only with write access to the repository.
 - The inbox reads up to 100 requests per GitHub search and 1,000 per GitLab

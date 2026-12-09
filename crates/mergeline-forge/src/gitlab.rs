@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use mergeline_core::diff::DiffFile;
 use mergeline_core::review::{
     Anchor, Checks, Comment, ForgeKind, LineTarget, Request, RequestCommit, RequestDetail,
-    RequestId, Side, Thread, parse_timestamp,
+    RequestId, Side, Thread, Version, parse_timestamp,
 };
 use mergeline_core::unified;
 use serde::Deserialize;
@@ -99,6 +99,17 @@ struct FileDiff {
     renamed_file: bool,
     #[serde(default)]
     deleted_file: bool,
+}
+
+#[derive(Deserialize)]
+struct MrVersion {
+    head_commit_sha: String,
+    created_at: String,
+}
+
+#[derive(Deserialize)]
+struct Comparison {
+    diffs: Vec<FileDiff>,
 }
 
 #[derive(Deserialize)]
@@ -303,6 +314,38 @@ impl Forge for GitLab {
             .http
             .get_all(&format!("{}/diffs", Self::request_path(id)))?;
         Ok(unified::parse(&unified_text(&files)))
+    }
+
+    /// GitLab stores a version of the request for every push, so a head that
+    /// was later replaced by a force-push can still be compared with.
+    fn versions(&self, id: &RequestId) -> ForgeResult<Vec<Version>> {
+        // Newest first; the first is the request as it stands now.
+        let versions: Vec<MrVersion> = self
+            .http
+            .get_all(&format!("{}/versions", Self::request_path(id)))?;
+        let count = versions.len();
+        Ok(versions
+            .into_iter()
+            .enumerate()
+            .skip(1)
+            .map(|(index, version)| Version {
+                label: format!("Version {}", count - index),
+                sha: version.head_commit_sha,
+                created: time(&version.created_at),
+            })
+            .collect())
+    }
+
+    fn diff_since(&self, id: &RequestId, from: &str, head: &str) -> ForgeResult<Vec<DiffFile>> {
+        // `straight` compares the two commits themselves, not from their
+        // common ancestor, which is what "since that version" means.
+        let comparison: Comparison = self.http.get(&format!(
+            "projects/{}/repository/compare?from={}&to={}&straight=true",
+            encode(&id.repo),
+            encode(from),
+            encode(head)
+        ))?;
+        Ok(unified::parse(&unified_text(&comparison.diffs)))
     }
 
     fn threads(&self, id: &RequestId) -> ForgeResult<Vec<Thread>> {

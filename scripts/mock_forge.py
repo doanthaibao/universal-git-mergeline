@@ -24,6 +24,17 @@ GH_DIFF = """diff --git a/src/a.rs b/src/a.rs
  }
 """
 
+GH_COMPARE = """diff --git a/src/a.rs b/src/a.rs
+--- a/src/a.rs
++++ b/src/a.rs
+@@ -2,2 +2,2 @@
+-    let found = search("x");
++    let found = search("needle");
+     run();
+"""
+FIRST = "1" * 40
+OLD_HEAD = "d" * 40
+
 state = {
     "gh_reviews": [],
     "gh_issue_comments": [
@@ -83,8 +94,12 @@ def github(method, path, query, body, accept):
         return {**gh_item(7, "ada", "Add search"), "body": "Adds a search helper.",
                 "head": {"ref": "search", "sha": SHA}, "base": {"ref": "main", "sha": "b" * 40}}
     if path == pull + "/commits":
-        return [{"sha": SHA, "commit": {"message": "Add search", "author": {"name": "Ada"}},
+        return [{"sha": FIRST, "commit": {"message": "Start search", "author": {"name": "Ada", "date": NOW}},
+                 "author": {"login": "ada"}},
+                {"sha": SHA, "commit": {"message": "Add search", "author": {"name": "Ada", "date": NOW}},
                  "author": {"login": "ada"}}]
+    if path == f"/repos/acme/app/compare/{FIRST}...{SHA}":
+        return GH_COMPARE
     if path == pull + "/reviews":
         if method == "POST":
             state["gh_reviews"].append({"id": next_id(), "user": {"login": "me"},
@@ -150,6 +165,15 @@ def gitlab(method, path, query, body):
     if path == mr + "/unapprove":
         state["gl_approved"] = False
         return {}
+    if path == mr + "/versions":
+        return [{"id": 2, "head_commit_sha": SHA, "created_at": NOW},
+                {"id": 1, "head_commit_sha": OLD_HEAD, "created_at": NOW}]
+    if path == "/projects/group%2Fapp/repository/compare":
+        if query.get("from") == [OLD_HEAD] and query.get("to") == [SHA] and query.get("straight") == ["true"]:
+            return {"diffs": [{"old_path": "main.go", "new_path": "main.go",
+                               "diff": "@@ -2 +2 @@\n-// newer log\n+// new log\n",
+                               "new_file": False, "renamed_file": False, "deleted_file": False}]}
+        return None
     if path == mr + "/commits":
         return [{"id": SHA, "title": "Fix the log line", "author_name": "Bob"}]
     if path == mr + "/diffs":

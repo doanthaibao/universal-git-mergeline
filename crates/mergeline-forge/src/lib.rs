@@ -9,7 +9,9 @@ mod token;
 use std::fmt;
 
 use mergeline_core::diff::DiffFile;
-use mergeline_core::review::{ForgeKind, LineTarget, Request, RequestDetail, RequestId, Thread};
+use mergeline_core::review::{
+    ForgeKind, LineTarget, Request, RequestDetail, RequestId, Thread, Version,
+};
 
 pub use github::GitHub;
 pub use gitlab::GitLab;
@@ -87,6 +89,14 @@ pub trait Forge: Send + Sync {
 
     /// What the request changes, against its target branch.
     fn diff(&self, id: &RequestId) -> ForgeResult<Vec<DiffFile>>;
+
+    /// Earlier states of the request to compare its current state with,
+    /// newest first. The current state itself is not listed.
+    fn versions(&self, id: &RequestId) -> ForgeResult<Vec<Version>>;
+
+    /// What changed between an earlier state (`from`, a [`Version::sha`]) and
+    /// the request's current head.
+    fn diff_since(&self, id: &RequestId, from: &str, head: &str) -> ForgeResult<Vec<DiffFile>>;
 
     /// The conversation, oldest thread first.
     fn threads(&self, id: &RequestId) -> ForgeResult<Vec<Thread>>;

@@ -1,7 +1,7 @@
 //! The review screen: the inbox of open requests across forges, and the
 //! request that is open.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -9,10 +9,10 @@ use dioxus::prelude::*;
 use mergeline_core::review::{Checks, Request, RequestDetail, Side, Thread};
 use mergeline_view::time::ago;
 
-use crate::diff_view::DiffView;
+use crate::diff_view::{DiffView, ROW_HEIGHT, scroll_to};
 use crate::platform;
 use crate::review_state::{
-    AuthorFilter, Pane, ReviewFilter, ReviewState, filtered, line_target, reviewed_word,
+    AuthorFilter, Pane, ReviewFilter, ReviewState, file_at, filtered, line_target, reviewed_word,
     thread_rows,
 };
 
@@ -491,20 +491,84 @@ fn CommentForm(
     }
 }
 
+/// The bar above a request's diff: which comparison is shown, and how many
+/// files have been marked viewed.
+#[component]
+fn FilesBar(total: usize, viewed: usize) -> Element {
+    let state = use_context::<ReviewState>();
+    let versions = state.versions.read().clone();
+    let no_versions = versions.is_empty();
+    let since = state
+        .since
+        .read()
+        .as_ref()
+        .map(|version| version.sha.clone());
+    rsx! {
+        div { class: "files-bar",
+            label { class: "filter",
+                span { "Showing" }
+                select {
+                    "data-testid": "showing",
+                    disabled: no_versions,
+                    onchange: move |e| {
+                        let sha = Some(e.value()).filter(|value| !value.is_empty());
+                        // From the app's root: this bar is redrawn while the diff
+                        // reloads, and a task dies with the component that began it.
+                        dioxus::core::spawn_forever(state.compare_since(sha));
+                    },
+                    option { value: "", selected: since.is_none(), "All changes" }
+                    for version in versions {
+                        option {
+                            key: "{version.sha}",
+                            value: "{version.sha}",
+                            selected: since.as_ref() == Some(&version.sha),
+                            {format!("Changes since {} ({})", version.label, ago(now(), version.created))}
+                        }
+                    }
+                }
+            }
+            div { class: "spacer" }
+            if since.is_none() {
+                span { class: "request-meta", "data-testid": "viewed-count", "{viewed} / {total} files viewed" }
+            } else {
+                span { class: "request-meta", "data-testid": "viewed-count",
+                    "Comparing with an earlier version. Comments and viewed marks are on All changes."
+                }
+            }
+        }
+    }
+}
+
 #[component]
 fn Files() -> Element {
     let mut state = use_context::<ReviewState>();
+    let comparing = state.since.read().is_some();
+    let viewed_paths = state.viewed_paths();
     let Some(diff) = state.diff.read().clone() else {
         return rsx! {
-            p { class: "empty", "Loading the diff…" }
+            div { class: "files-pane",
+                FilesBar { total: 0, viewed: 0 }
+                p { class: "empty", "Loading the diff…" }
+            }
         };
     };
     if diff.model.rows.is_empty() {
         return rsx! {
-            p { class: "empty", "This request changes no files." }
+            div { class: "files-pane",
+                FilesBar { total: 0, viewed: 0 }
+                p { class: "empty",
+                    if comparing { "Nothing changed since that version." } else { "This request changes no files." }
+                }
+            }
         };
     }
-    let threads = state.threads.read().clone();
+    // While comparing, line numbers belong to another diff, so threads and
+    // the comment box are left out.
+    let threads = if comparing {
+        Vec::new()
+    } else {
+        state.threads.read().clone()
+    };
     let by_row = thread_rows(&diff, &threads);
     let marks: Rc<HashMap<usize, usize>> = Rc::new(
         by_row
@@ -518,58 +582,121 @@ fn Files() -> Element {
             })
             .collect(),
     );
+    let files: Vec<(usize, String, bool)> = diff
+        .files
+        .iter()
+        .enumerate()
+        .map(|(index, file)| {
+            let path = file.display_path().to_string();
+            let seen = viewed_paths.contains(&path);
+            (index, path, seen)
+        })
+        .collect();
+    let viewed_rows: Rc<HashSet<usize>> = Rc::new(
+        files
+            .iter()
+            .filter(|(_, _, seen)| *seen)
+            .filter_map(|(index, _, _)| diff.model.file_rows.get(*index).copied())
+            .collect(),
+    );
     let request_label = state
         .selected
         .read()
         .as_ref()
         .map(|id| id.label())
         .unwrap_or_default();
+    let view_key = format!(
+        "{request_label}|{:?}",
+        state.since.read().as_ref().map(|v| &v.sha)
+    );
     let row = *state.cursor_row.read();
     let target = line_target(&diff, row);
     let here: Vec<Thread> = by_row
         .get(&row)
         .map(|found| found.iter().map(|index| threads[*index].clone()).collect())
         .unwrap_or_default();
+    let for_keys = diff.clone();
+    let file_rows = diff.model.file_rows.clone();
 
     rsx! {
         div { class: "files-pane",
-            // Keyed, so each request's diff starts at the top.
-            for view in [request_label] {
-                DiffView {
-                    key: "{view}",
-                    model: diff.model.clone(),
-                    marks: marks.clone(),
-                    on_cursor: move |row| state.cursor_row.set(row),
-                    on_comment: move |row| {
-                        state.cursor_row.set(row);
-                        document::eval(
-                            "document.querySelector('[data-testid=line-comment-box]')?.focus();",
-                        );
-                    },
-                }
-            }
-            section { class: "line-panel", aria_label: "Comments on the selected line", "data-testid": "line-panel",
-                match target.as_ref().and_then(|target| target.anchor()) {
-                    Some(anchor) => rsx! {
-                        p { class: "thread-place", "data-testid": "line-place",
-                            "{anchor.path}:{anchor.line}"
-                            if anchor.side == Side::Old {
-                                " (old side)"
+            FilesBar { total: files.len(), viewed: viewed_rows.len() }
+            div { class: "files-body",
+                nav { class: "file-index", aria_label: "Files in this request",
+                    for (index, path, seen) in files {
+                        div { key: "{path}", class: "file-entry", "data-testid": "file-entry", "data-path": "{path}",
+                            if !comparing {
+                                input {
+                                    r#type: "checkbox",
+                                    "data-testid": "viewed-box",
+                                    aria_label: "Viewed: {path}",
+                                    checked: seen,
+                                    onchange: move |_| state.toggle_viewed(index),
+                                }
+                            }
+                            button {
+                                class: if seen { "file-jump seen" } else { "file-jump" },
+                                title: "{path}",
+                                onclick: {
+                                    let row = file_rows.get(index).copied().unwrap_or(0);
+                                    move |_| scroll_to(row as f64 * ROW_HEIGHT)
+                                },
+                                "{path}"
                             }
                         }
-                        for thread in here {
-                            ThreadView { key: "{thread.id}", thread }
-                        }
-                        CommentForm {
-                            label: "Comment on this line",
-                            testid: "line-comment",
-                            compact: true,
-                            to: SendTo::Line,
-                        }
-                    },
-                    None => rsx! {
-                        p { class: "hint", "Select a line to read or add comments. Press c to write one." }
-                    },
+                    }
+                }
+                // Keyed, so each request's or comparison's diff starts at the top.
+                for view in [view_key] {
+                    DiffView {
+                        key: "{view}",
+                        model: diff.model.clone(),
+                        marks: marks.clone(),
+                        viewed: viewed_rows.clone(),
+                        on_cursor: move |row| state.cursor_row.set(row),
+                        on_comment: move |row| {
+                            state.cursor_row.set(row);
+                            document::eval(
+                                "document.querySelector('[data-testid=line-comment-box]')?.focus();",
+                            );
+                        },
+                        on_viewed: {
+                            let diff = for_keys.clone();
+                            move |row| {
+                                if let Some(index) = file_at(&diff, row) {
+                                    state.toggle_viewed(index);
+                                }
+                            }
+                        },
+                    }
+                }
+            }
+            if !comparing {
+                section { class: "line-panel", aria_label: "Comments on the selected line", "data-testid": "line-panel",
+                    match target.as_ref().and_then(|target| target.anchor()) {
+                        Some(anchor) => rsx! {
+                            p { class: "thread-place", "data-testid": "line-place",
+                                "{anchor.path}:{anchor.line}"
+                                if anchor.side == Side::Old {
+                                    " (old side)"
+                                }
+                            }
+                            for thread in here {
+                                ThreadView { key: "{thread.id}", thread }
+                            }
+                            CommentForm {
+                                label: "Comment on this line",
+                                testid: "line-comment",
+                                compact: true,
+                                to: SendTo::Line,
+                            }
+                        },
+                        None => rsx! {
+                            p { class: "hint",
+                                "Select a line to read or add comments. Press c to write one, v to mark the file viewed."
+                            }
+                        },
+                    }
                 }
             }
         }

@@ -661,6 +661,65 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     report("line comments show on their line; replying and commenting on a line work");
 
+    let viewed_file = || {
+        std::env::var_os("MERGELINE_CONFIG_DIR")
+            .and_then(|dir| std::fs::read_to_string(Path::new(&dir).join("viewed.json")).ok())
+            .unwrap_or_default()
+    };
+    let viewed_count = |text: &str| text_is("[data-testid=viewed-count]", text);
+    wait_for("nothing viewed yet", &viewed_count("0 / 1 files viewed")).await?;
+    click("[data-testid=viewed-box]").await?;
+    wait_for(
+        "the file counted as viewed",
+        &viewed_count("1 / 1 files viewed"),
+    )
+    .await?;
+    wait_for(
+        "the mark on the file's header",
+        &exists(".diff-window [data-testid=viewed-tag]"),
+    )
+    .await?;
+    wait_until("the mark saved", || viewed_file().contains("src/a.rs")).await?;
+    press("#diff-scroll", "v").await?;
+    wait_for("v to clear the mark", &viewed_count("0 / 1 files viewed")).await?;
+    press("#diff-scroll", "v").await?;
+    wait_for("v to set it again", &viewed_count("1 / 1 files viewed")).await?;
+    report("a file can be marked viewed by its box or the v key, and the mark is saved");
+
+    let earlier = "1".repeat(40);
+    wait_for(
+        "an earlier point to compare with",
+        &count("[data-testid=showing] option", 2),
+    )
+    .await?;
+    choose("[data-testid=showing]", &earlier).await?;
+    wait_for(
+        "the smaller diff since that commit",
+        &text_has(".diff-window .row.removed .code", "search(\"x\")"),
+    )
+    .await?;
+    wait_for(
+        "comments set aside while comparing",
+        &format!("!{}", exists("[data-testid=line-panel]")),
+    )
+    .await?;
+    wait_for(
+        "the reason shown",
+        &text_has(
+            "[data-testid=viewed-count]",
+            "Comparing with an earlier version",
+        ),
+    )
+    .await?;
+    choose("[data-testid=showing]", "").await?;
+    wait_for(
+        "all changes again, with their comments",
+        &exists(".diff-window [data-testid=thread-mark]"),
+    )
+    .await?;
+    wait_for("the viewed mark kept", &viewed_count("1 / 1 files viewed")).await?;
+    report("the diff can be narrowed to what changed since an earlier commit, and back");
+
     click(&request("group/app!2")).await?;
     wait_for(
         "the merge request's title",
@@ -717,6 +776,26 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     report("a comment on a removed line lands on the old side of a merge request");
+
+    let old_head = "d".repeat(40);
+    wait_for(
+        "the merge request's stored version",
+        &text_has("[data-testid=showing]", "Version 1"),
+    )
+    .await?;
+    choose("[data-testid=showing]", &old_head).await?;
+    wait_for(
+        "what changed since that push",
+        &text_has(".diff-window .row.removed .code", "newer log"),
+    )
+    .await?;
+    choose("[data-testid=showing]", "").await?;
+    wait_for(
+        "the whole merge request again",
+        &text_has(".diff-window .row.removed .code", "old log"),
+    )
+    .await?;
+    report("a merge request can be compared with a version GitLab stored at an earlier push");
 
     click("[data-testid=review-back]").await?;
     wait_for(
