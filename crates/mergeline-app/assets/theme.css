@@ -10,6 +10,8 @@
   --accent: #a0441d;
   --accent-soft: #f3dccd;
   --on-accent: #ffffff;
+  --approved: #1d5aa6;
+  --approved-soft: #dbe7f5;
   --shadow: rgb(43 36 32 / 22%);
   --add-bg: #e4eeda;
   --add-mark: #3a6328;
@@ -64,6 +66,8 @@ h1, h2, p { margin: 0; }
   font: 600 10px/1.5 var(--font-ui); letter-spacing: 0.05em; text-transform: uppercase;
 }
 .tag.quiet { background: var(--paper-sunk); color: var(--ink-soft); }
+.tag.approved { background: var(--approved-soft); color: var(--approved); }
+.approved-text { color: var(--approved); font-weight: 600; }
 .hint { padding: 6px 10px; color: var(--ink-faint); }
 .empty { margin: auto; padding: 24px; color: var(--ink-soft); font: 17px var(--font-display); text-align: center; }
 

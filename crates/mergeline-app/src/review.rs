@@ -250,7 +250,7 @@ fn RequestRow(request: Request, is_selected: bool) -> Element {
                     span { class: "tag quiet", "Mine" }
                 }
                 if request.reviewed_by_me {
-                    span { class: "tag", "data-testid": "reviewed-tag", "{reviewed_word(request.id.kind)}" }
+                    span { class: "tag approved", "data-testid": "reviewed-tag", "{reviewed_word(request.id.kind)}" }
                 }
             }
         }
@@ -296,7 +296,11 @@ fn RequestView() -> Element {
             p { class: "request-meta",
                 span { "data-testid": "checks", "Checks: {checks_text(detail.checks)}" }
                 " · "
-                span { "data-testid": "approvers", "{approvers}" }
+                span {
+                    class: if detail.approvers.is_empty() { "" } else { "approved-text" },
+                    "data-testid": "approvers",
+                    "{approvers}"
+                }
             }
             div { class: "request-actions",
                 button {

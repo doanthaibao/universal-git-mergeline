@@ -16,6 +16,7 @@ PAIRS = [
     ("--accent", "--paper"), ("--accent", "--paper-raised"), ("--accent", "--paper-sunk"),
     ("--accent", "--accent-soft"),
     ("--on-accent", "--accent"), ("--on-accent", "--del-mark"),
+    ("--approved", "--approved-soft"), ("--approved", "--paper"), ("--approved", "--paper-raised"),
     ("--del-mark", "--paper"), ("--del-mark", "--paper-raised"), ("--del-mark", "--paper-sunk"),
     ("--del-mark", "--del-bg"),
     ("--add-mark", "--paper"), ("--add-mark", "--paper-raised"), ("--add-mark", "--paper-sunk"),

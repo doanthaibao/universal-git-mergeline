@@ -534,6 +534,14 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
         ),
     )
     .await?;
+    wait_for(
+        "the approval drawn in the approved colour, not the accent",
+        "(() => { const tag = document.querySelector('[data-testid=reviewed-tag]'); \
+         const want = getComputedStyle(document.documentElement).getPropertyValue('--approved').trim(); \
+         const probe = document.createElement('span'); probe.style.color = want; document.body.append(probe); \
+         const same = getComputedStyle(tag).color === getComputedStyle(probe).color; probe.remove(); return same; })()",
+    )
+    .await?;
     report("the inbox lists open requests from GitHub and GitLab");
 
     choose("[data-testid=filter-review]", "waiting").await?;
