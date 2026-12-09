@@ -168,14 +168,56 @@ impl Http {
     }
 }
 
-/// The explanation inside a forge's error answer. GitHub uses `message`;
-/// GitLab uses `message` or `error`, and sometimes nests a list or object.
+/// Status phrases a forge sends in place of an explanation.
+const BARE_PHRASES: &[&str] = &[
+    "bad request",
+    "unauthorized",
+    "forbidden",
+    "not found",
+    "conflict",
+    "unprocessable entity",
+    "validation failed",
+    "internal server error",
+];
+
+/// Whether `message` only repeats the HTTP status, as "422 Unprocessable
+/// Entity" or "404 Not Found" do.
+fn is_bare_phrase(message: &str) -> bool {
+    let words = message
+        .trim()
+        .trim_start_matches(|c: char| c.is_ascii_digit())
+        .trim();
+    words.is_empty() || BARE_PHRASES.contains(&words.to_lowercase().as_str())
+}
+
+/// One entry of an `errors` list: plain text, or an object naming what failed.
+fn error_detail(item: &Value) -> Option<String> {
+    if let Some(text) = item.as_str() {
+        return Some(text.to_string());
+    }
+    if let Some(text) = item.get("message").and_then(Value::as_str) {
+        return Some(text.to_string());
+    }
+    // GitHub's validation errors: {"resource": "...", "field": "...", "code": "..."}.
+    let field = item.get("field").and_then(Value::as_str)?;
+    let code = item
+        .get("code")
+        .and_then(Value::as_str)
+        .unwrap_or("invalid");
+    Some(format!("{field} is {}", code.replace('_', " ")))
+}
+
+/// The explanation inside a forge's error answer, in the forge's words.
+///
+/// GitHub puts a summary in `message` and, for a refused action, the actual
+/// reason in `errors`. GitLab uses `message` or `error`, and sometimes nests a
+/// list or object. A summary that only repeats the status is dropped, so the
+/// reason is what remains; with no reason at all the result is empty.
 fn error_message(body: &str) -> String {
     let Ok(value) = serde_json::from_str::<Value>(body) else {
         return String::new();
     };
-    let field = value.get("message").or_else(|| value.get("error"));
-    match field {
+    let summary = match value.get("message").or_else(|| value.get("error")) {
         Some(Value::String(text)) => text.clone(),
         Some(Value::Array(items)) => items
             .iter()
@@ -187,6 +229,17 @@ fn error_message(body: &str) -> String {
             .join("; "),
         Some(other) => other.to_string(),
         None => String::new(),
+    };
+    let details: Vec<String> = value
+        .get("errors")
+        .and_then(Value::as_array)
+        .map(|items| items.iter().filter_map(error_detail).collect())
+        .unwrap_or_default();
+    match (is_bare_phrase(&summary), details.is_empty()) {
+        (true, true) => String::new(),
+        (true, false) => details.join("; "),
+        (false, true) => summary,
+        (false, false) => format!("{summary}: {}", details.join("; ")),
     }
 }
 
@@ -204,7 +257,10 @@ mod tests {
 
     #[test]
     fn error_messages_come_out_of_each_forges_shape() {
-        assert_eq!(error_message(r#"{"message":"Not Found"}"#), "Not Found");
+        assert_eq!(
+            error_message(r#"{"message":"Branch is protected"}"#),
+            "Branch is protected"
+        );
         assert_eq!(
             error_message(r#"{"error":"insufficient_scope"}"#),
             "insufficient_scope"
@@ -218,5 +274,34 @@ mod tests {
             r#"{"base":["nope"]}"#
         );
         assert_eq!(error_message("<html>bad gateway</html>"), "");
+    }
+
+    #[test]
+    fn the_reason_is_kept_and_a_bare_status_phrase_is_dropped() {
+        // GitHub, approving your own pull request.
+        assert_eq!(
+            error_message(
+                r#"{"message":"Unprocessable Entity","errors":["Can not approve your own pull request"]}"#
+            ),
+            "Can not approve your own pull request"
+        );
+        // GitHub, a validation error with structured details.
+        assert_eq!(
+            error_message(
+                r#"{"message":"Validation Failed","errors":[{"resource":"PullRequestReviewComment","field":"line","code":"missing_field"}]}"#
+            ),
+            "line is missing field"
+        );
+        assert_eq!(
+            error_message(
+                r#"{"message":"Review cannot be dismissed","errors":[{"message":"no write access"}]}"#
+            ),
+            "Review cannot be dismissed: no write access"
+        );
+        // Nothing but the status: left empty, so the caller explains the status itself.
+        assert_eq!(error_message(r#"{"message":"Unprocessable Entity"}"#), "");
+        assert_eq!(error_message(r#"{"message":"404 Not Found"}"#), "");
+        assert_eq!(error_message(r#"{"message":"401 Unauthorized"}"#), "");
+        assert_eq!(error_message(r#"{"message":"Not Found"}"#), "");
     }
 }

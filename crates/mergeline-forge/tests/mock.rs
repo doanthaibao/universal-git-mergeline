@@ -387,7 +387,9 @@ fn errors_carry_the_forges_own_words() {
         (
             "POST /repos/acme/app/pulls/7/reviews",
             422,
-            json!({ "message": "Can not approve your own pull request" }).to_string(),
+            // The shape GitHub really sends: a bare phrase, with the reason apart.
+            json!({ "message": "Unprocessable Entity", "errors": ["Can not approve your own pull request"] })
+                .to_string(),
         ),
     ]);
     let forge = GitHub::new(&server.base, "example.test", "expired");
@@ -398,7 +400,7 @@ fn errors_carry_the_forges_own_words() {
     let err = forge
         .approve(&id(ForgeKind::GitHub, "acme/app", 7))
         .unwrap_err();
-    assert_eq!(err.to_string(), "Can not approve your own pull request");
+    assert_eq!(err.to_string(), "You cannot approve your own pull request.");
     let err = forge
         .comment(&id(ForgeKind::GitHub, "acme/app", 7), "x")
         .unwrap_err();
@@ -406,8 +408,12 @@ fn errors_carry_the_forges_own_words() {
         err,
         ForgeError::Api {
             status: 404,
-            message: "Not Found".to_string()
+            message: String::new()
         }
+    );
+    assert!(
+        err.to_string().starts_with("Not found."),
+        "a bare status is explained: {err}"
     );
 
     let nowhere = GitHub::new("http://127.0.0.1:1", "example.test", "t");
@@ -769,4 +775,38 @@ fn gitlab_versions_are_the_pushes_before_the_current_one() {
 
     let files = forge.diff_since(&request, "head2", "head3").unwrap();
     assert_eq!(files[0].stats(), (1, 1));
+}
+
+#[test]
+fn gitlab_explains_a_refused_approval_and_a_missing_one() {
+    let project = "/projects/group%2Fsub%2Fapp/merge_requests/2";
+    let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+    let server = Server::start(vec![
+        (
+            leak(format!("POST {project}/approve")),
+            401,
+            json!({ "message": "401 Unauthorized" }).to_string(),
+        ),
+        (
+            leak(format!("POST {project}/unapprove")),
+            404,
+            json!({ "message": "404 Not Found" }).to_string(),
+        ),
+    ]);
+    let forge = GitLab::new(&server.base, "example.test", "t");
+    let request = id(ForgeKind::GitLab, "group/sub/app", 2);
+    let refused = forge.approve(&request).unwrap_err().to_string();
+    assert!(
+        refused.starts_with("GitLab did not allow this approval."),
+        "{refused}"
+    );
+    assert!(
+        !refused.contains("auth login"),
+        "the sign-in is fine, so it is not blamed"
+    );
+    let nothing = forge.revoke_approval(&request).unwrap_err().to_string();
+    assert_eq!(
+        nothing,
+        "You have no approval on this merge request to take back."
+    );
 }

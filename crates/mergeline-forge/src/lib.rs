@@ -39,6 +39,52 @@ fn sign_in_command(kind: ForgeKind, host: &str) -> String {
     }
 }
 
+/// What a status means when the forge sent no explanation with it.
+fn status_meaning(status: u16) -> String {
+    match status {
+        400 => "The server did not understand the request.".to_string(),
+        403 => "You are not allowed to do this. Your account, or the sign-in Mergeline uses, \
+                may lack the permission."
+            .to_string(),
+        404 => "Not found. It may have been removed, or your account cannot see it.".to_string(),
+        409 => "This no longer matches what is on the server. Refresh and try again.".to_string(),
+        422 => "The server could not accept this. It may no longer apply: refresh and try again."
+            .to_string(),
+        429 => "Too many requests in a short time. Wait a moment and try again.".to_string(),
+        500..=599 => {
+            format!("The server had a problem of its own (status {status}). Try again later.")
+        }
+        _ => format!("The server refused the request (status {status})."),
+    }
+}
+
+/// A forge's explanation as a sentence: known terse phrases are reworded,
+/// and any other gets a capital and a full stop.
+fn plain_words(message: &str) -> String {
+    let message = message.trim();
+    let known = match message.to_lowercase().as_str() {
+        "can not approve your own pull request" => "You cannot approve your own pull request.",
+        "can not request changes on your own pull request" => {
+            "You cannot request changes on your own pull request."
+        }
+        "review has already been submitted" => "You have already submitted this review.",
+        _ => "",
+    };
+    if !known.is_empty() {
+        return known.to_string();
+    }
+    let mut sentence = String::with_capacity(message.len() + 1);
+    let mut letters = message.chars();
+    if let Some(first) = letters.next() {
+        sentence.extend(first.to_uppercase());
+        sentence.push_str(letters.as_str());
+    }
+    if !sentence.ends_with(['.', '!', '?']) {
+        sentence.push('.');
+    }
+    sentence
+}
+
 impl fmt::Display for ForgeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -54,9 +100,9 @@ impl fmt::Display for ForgeError {
                 sign_in_command(*kind, host)
             ),
             ForgeError::Api { status, message } if message.is_empty() => {
-                write!(f, "The server answered with status {status}.")
+                f.write_str(&status_meaning(*status))
             }
-            ForgeError::Api { message, .. } => f.write_str(message),
+            ForgeError::Api { message, .. } => f.write_str(&plain_words(message)),
             ForgeError::Network { host, detail } => write!(f, "Could not reach {host}: {detail}"),
             ForgeError::Unexpected { detail } => {
                 write!(
@@ -163,4 +209,38 @@ pub fn connect(account: &Account) -> ForgeResult<Box<dyn Forge>> {
             Box::new(GitLab::new(&base, &account.host, &token))
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn api(status: u16, message: &str) -> String {
+        ForgeError::Api {
+            status,
+            message: message.to_string(),
+        }
+        .to_string()
+    }
+
+    #[test]
+    fn errors_read_as_sentences() {
+        assert_eq!(
+            api(422, "Can not approve your own pull request"),
+            "You cannot approve your own pull request."
+        );
+        assert_eq!(api(422, "branch is protected"), "Branch is protected.");
+        assert_eq!(
+            api(403, "Resource not accessible by integration."),
+            "Resource not accessible by integration."
+        );
+        assert!(api(422, "").starts_with("The server could not accept this."));
+        assert!(api(404, "").starts_with("Not found."));
+        assert!(api(403, "").starts_with("You are not allowed to do this."));
+        assert_eq!(
+            api(503, ""),
+            "The server had a problem of its own (status 503). Try again later."
+        );
+        assert_eq!(api(418, ""), "The server refused the request (status 418).");
+    }
 }

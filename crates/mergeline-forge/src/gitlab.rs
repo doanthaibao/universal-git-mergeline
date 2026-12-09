@@ -445,11 +445,30 @@ impl Forge for GitLab {
     fn approve(&self, id: &RequestId) -> ForgeResult<()> {
         self.http
             .post(&format!("{}/approve", Self::request_path(id)), None)
+            .map_err(|err| match err {
+                // GitLab answers 401 here when the sign-in is fine but this
+                // user may not approve this merge request.
+                ForgeError::Unauthorized { .. } => ForgeError::Api {
+                    status: 401,
+                    message: "GitLab did not allow this approval. You may have approved it \
+                              already, or the project does not let authors approve their own \
+                              merge requests."
+                        .to_string(),
+                },
+                other => other,
+            })
     }
 
     fn revoke_approval(&self, id: &RequestId) -> ForgeResult<()> {
         self.http
             .post(&format!("{}/unapprove", Self::request_path(id)), None)
+            .map_err(|err| match err {
+                ForgeError::Api { status: 404, .. } => ForgeError::Api {
+                    status: 404,
+                    message: "You have no approval on this merge request to take back.".to_string(),
+                },
+                other => other,
+            })
     }
 }
 

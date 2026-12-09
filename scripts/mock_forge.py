@@ -118,6 +118,10 @@ def github(method, path, query, body, accept):
     if path == f"/repos/acme/app/commits/{SHA}/status":
         return {"statuses": []}
     if path == "/repos/acme/app/issues/7/comments":
+        if method == "POST" and body["body"] == "refuse this":
+            # The shape GitHub sends for a refused action: a bare status
+            # phrase, with the reason in a separate list.
+            return (422, {"message": "Unprocessable Entity", "errors": ["body is too long"]})
         if method == "POST":
             state["gh_issue_comments"].append({"id": next_id(), "user": {"login": "me"},
                                                "body": body["body"], "created_at": NOW})
@@ -218,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
             result, status = None, 200
         if result is None:
             result, status = {"message": "Not Found"}, 404
+        elif isinstance(result, tuple):
+            status, result = result
         data = (result if isinstance(result, str) else json.dumps(result)).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")

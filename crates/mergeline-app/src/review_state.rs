@@ -469,6 +469,7 @@ impl ReviewState {
     async fn send(
         mut self,
         done: &str,
+        failed: &str,
         action: impl FnOnce(&dyn Forge) -> ForgeResult<()> + Send + 'static,
     ) -> bool {
         let client = self
@@ -490,7 +491,7 @@ impl ReviewState {
                 true
             }
             Err(err) => {
-                self.fail(err);
+                self.fail(format!("{failed}. {err}"));
                 false
             }
         }
@@ -503,11 +504,17 @@ impl ReviewState {
         };
         let id = detail.request.id.clone();
         if detail.approved_by_me {
-            self.send("Approval revoked.", move |forge| forge.revoke_approval(&id))
-                .await;
+            self.send(
+                "Approval revoked.",
+                "Your approval was not taken back",
+                move |forge| forge.revoke_approval(&id),
+            )
+            .await;
         } else {
-            self.send("Approved.", move |forge| forge.approve(&id))
-                .await;
+            self.send("Approved.", "The request was not approved", move |forge| {
+                forge.approve(&id)
+            })
+            .await;
         }
     }
 
@@ -516,8 +523,12 @@ impl ReviewState {
         let Some(id) = self.selected.peek().clone() else {
             return false;
         };
-        self.send("Comment added.", move |forge| forge.comment(&id, &body))
-            .await
+        self.send(
+            "Comment added.",
+            "The comment was not added",
+            move |forge| forge.comment(&id, &body),
+        )
+        .await
     }
 
     /// Posts a comment on the diff line under the cursor.
@@ -531,9 +542,11 @@ impl ReviewState {
         let (Some(detail), Some(target)) = (detail, target) else {
             return false;
         };
-        self.send("Comment added.", move |forge| {
-            forge.comment_on_line(&detail, &target, &body)
-        })
+        self.send(
+            "Comment added.",
+            "The comment was not added",
+            move |forge| forge.comment_on_line(&detail, &target, &body),
+        )
         .await
     }
 
@@ -541,7 +554,7 @@ impl ReviewState {
         let Some(id) = self.selected.peek().clone() else {
             return false;
         };
-        self.send("Reply added.", move |forge| {
+        self.send("Reply added.", "The reply was not added", move |forge| {
             forge.reply(&id, &thread, &body)
         })
         .await

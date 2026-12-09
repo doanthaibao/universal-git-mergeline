@@ -278,6 +278,10 @@ fn RequestView() -> Element {
         detail.target_branch,
         ago(now(), request.updated)
     );
+    // GitHub never accepts an approval from the author, so it is not offered.
+    let own_on_github = request.id.kind == mergeline_core::review::ForgeKind::GitHub
+        && request.created_by_me
+        && !detail.approved_by_me;
     let approvers = if detail.approvers.is_empty() {
         "No approvals yet".to_string()
     } else {
@@ -306,7 +310,8 @@ fn RequestView() -> Element {
                 button {
                     class: if detail.approved_by_me { "action" } else { "action primary" },
                     "data-testid": "approve",
-                    disabled: sending,
+                    disabled: sending || own_on_github,
+                    title: if own_on_github { "GitHub does not let you approve your own pull request." } else { "" },
                     onclick: move |_| async move { state.toggle_approval().await },
                     if detail.approved_by_me { "Revoke my approval" } else { "Approve" }
                 }
@@ -315,6 +320,11 @@ fn RequestView() -> Element {
                     "data-testid": "open-browser",
                     onclick: move |_| platform::open_url(&url),
                     "Open on {request.id.kind.name()}"
+                }
+                if own_on_github {
+                    span { class: "request-meta", "data-testid": "own-note",
+                        "This is your pull request, so GitHub will not take your approval."
+                    }
                 }
                 nav { class: "tabs", role: "tablist", aria_label: "Request views",
                     button {

@@ -633,6 +633,24 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     report("a comment on the request is posted and appears");
 
+    fill("[data-testid=comment-box]", "refuse this").await?;
+    click("[data-testid=comment-send]").await?;
+    wait_for(
+        "the refusal explained in plain words",
+        &text_is(
+            "[data-testid=review-notice] .notice",
+            "Problem: The comment was not added. Body is too long.",
+        ),
+    )
+    .await?;
+    wait_for(
+        "the text kept for another try",
+        "document.querySelector('[data-testid=comment-box]').value === 'refuse this'",
+    )
+    .await?;
+    fill("[data-testid=comment-box]", "").await?;
+    report("a refused comment says what failed and why, and keeps the text");
+
     click("[data-testid=pane-files]").await?;
     wait_for("the request's diff", &exists(".diff-window .row.added")).await?;
     wait_for(
