@@ -3,8 +3,9 @@
 A native Git client written in Rust: local Git work and merge/pull request
 review in one window. macOS first; Windows and Linux follow.
 
-Status: early. Milestones 0 to 3 are done: local Git work is usable. The
-review inbox for GitHub and GitLab is next. See [docs/PLAN.md](docs/PLAN.md).
+Status: early. Milestones 0 to 5 are done: local Git work and reviewing
+requests on GitHub and GitLab both work. Packaging a release is next. See
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Run it
 
@@ -23,6 +24,25 @@ cargo run --release -p mergeline-app -- ~/code/project
 - Switch, create and delete branches.
 - Browse history and see what each commit changed.
 - Fetch, pull and push, with Git's progress and its own words when it fails.
+- Reviews: one list of the open pull and merge requests that involve you on
+  GitHub and GitLab, filtered by review state and by author.
+- Open a request to read its description, commits, checks and conversation,
+  and its diff, without cloning the repository.
+- Comment on a request or on a line of its diff, reply in a thread, approve,
+  and take an approval back.
+
+## Signing in to GitHub and GitLab
+
+Mergeline uses the sign-in that each forge's own tool already holds, so there
+is nothing to set up in the app:
+
+```sh
+gh auth login      # GitHub
+glab auth login    # GitLab
+```
+
+`GITHUB_TOKEN` and `GITLAB_TOKEN` work too. Only github.com and gitlab.com
+are checked for now.
 
 ## Keys
 
@@ -31,6 +51,7 @@ cargo run --release -p mergeline-app -- ~/code/project
 | Anywhere | ⌘O | Open a repository |
 | | ⌘R | Re-read the repository |
 | | ⌘1 / ⌘2 | Changes / History |
+| | ⌘3 | Reviews |
 | | ⌘B | Branch menu |
 | File list | ↑ ↓ | Select a file |
 | | Enter | Stage or unstage it |
@@ -41,6 +62,10 @@ cargo run --release -p mergeline-app -- ~/code/project
 | | s | Stage or unstage the hunk under the cursor |
 | | d | Discard that hunk (asks first) |
 | Branch menu | ↑ ↓, Enter | Pick a branch; a new name creates one |
+| Reviews | ↑ ↓ | Select a request |
+| | Esc | Back to the repository |
+| Request diff | c | Comment on the line under the cursor |
+| Comment box | ⌘↩ | Send |
 
 ## Limits to know about
 
@@ -51,6 +76,14 @@ cargo run --release -p mergeline-app -- ~/code/project
 - Conflicted files are listed, but there is no conflict resolution view.
 - Git is never given a terminal, so it cannot ask for a password or
   passphrase. Remotes need a credential helper or an SSH agent.
+- Descriptions and comments are shown as plain text; Markdown is not
+  rendered yet.
+- A review can approve or comment. Requesting changes, resolving threads,
+  editing and deleting comments, and merging are done on the forge.
+- GitHub has no "unapprove": taking an approval back dismisses it, which
+  GitHub allows only with write access to the repository.
+- The inbox reads up to 100 requests per GitHub search and 1,000 per GitLab
+  list.
 - Built and run on macOS only so far.
 
 ## Checks
@@ -58,6 +91,10 @@ cargo run --release -p mergeline-app -- ~/code/project
 ```sh
 cargo test --workspace     # unit tests, and Git tests against temporary repositories
 ./scripts/e2e.sh           # drives the real window against a throwaway repository
+                           # and a stand-in forge; posts nothing real
+
+# Read-only check against your real GitHub and GitLab accounts:
+cargo test -p mergeline-forge --test live -- --ignored --nocapture
 ```
 
 ## Where it is going (v0.1)

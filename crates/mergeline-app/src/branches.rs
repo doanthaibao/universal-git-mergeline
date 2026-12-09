@@ -40,6 +40,8 @@ pub fn BranchMenu() -> Element {
     let highlighted = active().min(shown.len().saturating_sub(1));
     let for_keys = shown.clone();
 
+    // Run from the app's root: a successful switch closes this menu, and a
+    // task dies with the component that began it.
     let activate = move |item: Item| async move {
         match item {
             Item::Create(name) => state.create_branch(name).await,
@@ -85,7 +87,7 @@ pub fn BranchMenu() -> Element {
                             Key::Enter => {
                                 e.prevent_default();
                                 if let Some(item) = for_keys.get(highlighted) {
-                                    spawn(activate(item.clone()));
+                                    dioxus::core::spawn_forever(activate(item.clone()));
                                 }
                             }
                             _ => {}
@@ -102,7 +104,7 @@ pub fn BranchMenu() -> Element {
                             item: item.clone(),
                             highlighted: index == highlighted,
                             on_activate: move |_| {
-                                spawn(activate(item.clone()));
+                                dioxus::core::spawn_forever(activate(item.clone()));
                             },
                         }
                     }

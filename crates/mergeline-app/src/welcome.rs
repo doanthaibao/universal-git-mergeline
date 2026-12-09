@@ -2,12 +2,14 @@
 
 use dioxus::prelude::*;
 
+use crate::review_state::ReviewState;
 use crate::state::AppState;
 use crate::toolbar::NoticeBar;
 
 #[component]
 pub fn Welcome() -> Element {
     let state = use_context::<AppState>();
+    let reviews = use_context::<ReviewState>();
     let recent = state.recent.read().clone();
     rsx! {
         main { class: "welcome", "data-testid": "welcome",
@@ -16,8 +18,17 @@ pub fn Welcome() -> Element {
             button {
                 class: "action primary",
                 "data-testid": "open-folder",
-                onclick: move |_| async move { state.choose_and_open().await },
+                // Opening replaces this screen, so the work runs from the root.
+                onclick: move |_| {
+                    dioxus::core::spawn_forever(state.choose_and_open());
+                },
                 "Open a repository…"
+            }
+            button {
+                class: "action",
+                "data-testid": "open-reviews",
+                onclick: move |_| reviews.show(),
+                "Review requests on GitHub and GitLab"
             }
             NoticeBar {}
             if !recent.is_empty() {
@@ -31,8 +42,7 @@ pub fn Welcome() -> Element {
                             onclick: {
                                 let path = path.clone();
                                 move |_| {
-                                    let path = path.clone();
-                                    async move { state.open(path).await }
+                                    dioxus::core::spawn_forever(state.open(path.clone()));
                                 }
                             },
                             span { class: "recent-name",

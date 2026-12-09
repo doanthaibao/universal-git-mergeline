@@ -77,8 +77,11 @@ impl Http {
         let response = match method {
             "GET" => {
                 let mut request = self.agent.get(&url);
+                // One Accept header: the caller's choice replaces the default.
                 for (name, value) in &self.headers {
-                    request = request.header(*name, value);
+                    if accept.is_none() || *name != "Accept" {
+                        request = request.header(*name, value);
+                    }
                 }
                 if let Some(accept) = accept {
                     request = request.header("Accept", accept);

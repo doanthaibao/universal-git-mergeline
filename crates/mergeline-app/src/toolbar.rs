@@ -3,11 +3,13 @@
 
 use dioxus::prelude::*;
 
+use crate::review_state::ReviewState;
 use crate::state::{AppState, RemoteOp, Tab};
 
 #[component]
 pub fn Toolbar() -> Element {
     let state = use_context::<AppState>();
+    let reviews = use_context::<ReviewState>();
     let repo_name = state
         .repo
         .read()
@@ -67,6 +69,13 @@ pub fn Toolbar() -> Element {
                     onclick: move |_| async move { state.show_tab(Tab::History).await },
                     "History"
                 }
+            }
+            button {
+                class: "action quiet",
+                "data-testid": "open-reviews",
+                title: "Open requests on GitHub and GitLab (⌘3)",
+                onclick: move |_| reviews.show(),
+                "Reviews"
             }
             div { class: "spacer" }
             div { class: "remote", role: "group", aria_label: "Remote",

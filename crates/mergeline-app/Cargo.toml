@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 mergeline-core.workspace = true
+mergeline-forge.workspace = true
 mergeline-git.workspace = true
 mergeline-view.workspace = true
 dioxus = { version = "=0.7.10", features = ["desktop"] }

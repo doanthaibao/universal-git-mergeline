@@ -1,6 +1,7 @@
 //! The diff view: a virtualised list of fixed-height rows. Only the rows near
 //! the viewport exist in the page, so a diff of any length scrolls the same.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -93,11 +94,18 @@ fn key_target(key: &Key, cursor: usize, page: usize, model: &DiffModel) -> Optio
 /// Draws `model`. `ops` are the actions offered on each hunk, in order; the
 /// first is also bound to the `s` key and a `Discard` to the `d` key, for the
 /// hunk under the cursor.
+///
+/// `marks` gives, per row, how many comments are attached to it. `on_cursor`
+/// hears the row the cursor moves to, by key or by click, and `on_comment`
+/// hears the row when `c` is pressed.
 #[component]
 pub fn DiffView(
     model: Rc<DiffModel>,
     #[props(default)] ops: Vec<HunkOp>,
     #[props(default)] on_hunk: Option<EventHandler<(HunkOp, usize, usize)>>,
+    #[props(default)] marks: Rc<HashMap<usize, usize>>,
+    #[props(default)] on_cursor: Option<EventHandler<usize>>,
+    #[props(default)] on_comment: Option<EventHandler<usize>>,
 ) -> Element {
     let mut cursor = use_signal(|| 0usize);
     let mut first = use_signal(|| 0usize);
@@ -150,6 +158,13 @@ pub fn DiffView(
                         return;
                     }
                 }
+                if let (Key::Character(c), Some(handler)) = (e.key(), on_comment)
+                    && c == "c"
+                {
+                    e.prevent_default();
+                    handler.call(*cursor.peek());
+                    return;
+                }
                 let page = rows_in_view.peek().saturating_sub(2).max(1);
                 let Some((row, to_top)) = key_target(&e.key(), *cursor.peek(), page, &keys_model)
                 else {
@@ -157,6 +172,9 @@ pub fn DiffView(
                 };
                 e.prevent_default();
                 cursor.set(row);
+                if let Some(handler) = on_cursor {
+                    handler.call(row);
+                }
                 let viewport = *rows_in_view.peek() as f64 * ROW_HEIGHT;
                 let offset = if to_top {
                     Some(row as f64 * ROW_HEIGHT)
@@ -182,6 +200,13 @@ pub fn DiffView(
                             cursor: index == current,
                             ops: ops.clone(),
                             on_hunk,
+                            comments: marks.get(&index).copied().unwrap_or(0),
+                            on_pick: move |_| {
+                                cursor.set(index);
+                                if let Some(handler) = on_cursor {
+                                    handler.call(index);
+                                }
+                            },
                         }
                     }
                 }
@@ -196,6 +221,8 @@ fn RowView(
     cursor: bool,
     ops: Vec<HunkOp>,
     on_hunk: Option<EventHandler<(HunkOp, usize, usize)>>,
+    comments: usize,
+    on_pick: EventHandler<()>,
 ) -> Element {
     let cursor_class = if cursor { " cursor" } else { "" };
     match row {
@@ -266,10 +293,22 @@ fn RowView(
                 })
                 .collect();
             rsx! {
-                div { class: "row{class}{cursor_class}", role: "listitem",
+                div {
+                    class: "row{class}{cursor_class}",
+                    role: "listitem",
+                    onclick: move |_| on_pick.call(()),
                     span { class: "no", "{old_no}" }
                     span { class: "no", "{new_no}" }
                     span { class: "mark", aria_label: label, "{mark}" }
+                    if comments > 0 {
+                        span {
+                            class: "thread-mark",
+                            "data-testid": "thread-mark",
+                            title: "{comments} comments on this line",
+                            aria_label: "{comments} comments on this line",
+                            "{comments}"
+                        }
+                    }
                     span { class: "code",
                         if pieces.is_empty() {
                             "{text}"

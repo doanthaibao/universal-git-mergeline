@@ -109,7 +109,10 @@ pub fn HistoryTab() -> Element {
                     }
                     match diff {
                         Some(diff) if !diff.model.rows.is_empty() => rsx! {
-                            DiffView { key: "{commit.oid}", model: diff.model.clone() }
+                            // Keyed, so each commit's diff starts at the top.
+                            for view in [commit.oid.clone()] {
+                                DiffView { key: "{view}", model: diff.model.clone() }
+                            }
                         },
                         Some(_) => rsx! {
                             p { class: "empty", "This commit changes no files." }

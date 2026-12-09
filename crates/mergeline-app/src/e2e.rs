@@ -448,6 +448,250 @@ async fn steps(repo: PathBuf, report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     report("closing returns to the welcome screen; a recent entry reopens it");
+    review_steps(report).await
+}
+
+/// Picks an option of a `<select>` the way a user's change event would.
+async fn choose(selector: &str, value: &str) -> Step {
+    let action =
+        format!("el.value = {value:?}; el.dispatchEvent(new Event('change', {{ bubbles: true }}))");
+    on_element(selector, &action).await
+}
+
+fn text_is(selector: &str, expected: &str) -> String {
+    format!("document.querySelector({selector:?})?.textContent.trim() === {expected:?}")
+}
+
+fn text_has(selector: &str, part: &str) -> String {
+    format!("(document.querySelector({selector:?})?.textContent ?? '').includes({part:?})")
+}
+
+/// The review screen, against the stand-in forge that `scripts/e2e.sh` starts.
+async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
+    let request = |label: &str| format!("[data-testid=request-row][data-id={label:?}]");
+    let rows = "[data-testid=request-row]";
+    let panel_threads = "[data-testid=line-panel] [data-testid=thread]";
+
+    click("[data-testid=open-reviews]").await?;
+    if let Err(why) = wait_for("four open requests from two forges", &count(rows, 4)).await {
+        let seen = js("return document.querySelector('.app').innerText.slice(0, 600);").await?;
+        return Err(format!("{why}; the screen shows: {seen}"));
+    }
+    wait_for(
+        "both accounts signed in",
+        &count("[data-testid=account]", 2),
+    )
+    .await?;
+    wait_for(
+        "the GitLab approval shown in the list",
+        &text_is(
+            &format!("{} [data-testid=reviewed-tag]", request("group/app!2")),
+            "Approved",
+        ),
+    )
+    .await?;
+    report("the inbox lists open requests from GitHub and GitLab");
+
+    choose("[data-testid=filter-review]", "waiting").await?;
+    wait_for("three requests not reviewed", &count(rows, 3)).await?;
+    choose("[data-testid=filter-author]", "others").await?;
+    wait_for("the one request waiting on me", &count(rows, 1)).await?;
+    wait_for("it to be the pull request", &exists(&request("acme/app#7"))).await?;
+    choose("[data-testid=filter-review]", "reviewed").await?;
+    wait_for("the one I approved", &exists(&request("group/app!2"))).await?;
+    choose("[data-testid=filter-author]", "mine").await?;
+    wait_for("nothing of mine that I reviewed", &count(rows, 0)).await?;
+    choose("[data-testid=filter-review]", "any").await?;
+    wait_for("my two requests", &count(rows, 2)).await?;
+    choose("[data-testid=filter-author]", "any").await?;
+    wait_for("all four again", &count(rows, 4)).await?;
+    report("the review-state and author filters narrow the list and combine");
+
+    click(&request("acme/app#7")).await?;
+    wait_for(
+        "the pull request's title",
+        &text_is("[data-testid=request-title]", "Add search"),
+    )
+    .await?;
+    wait_for(
+        "its checks",
+        &text_is("[data-testid=checks]", "Checks: 1 passed, 1 failed"),
+    )
+    .await?;
+    wait_for(
+        "its two threads",
+        &count("[data-testid=conversation] [data-testid=thread]", 2),
+    )
+    .await?;
+    report("opening a pull request shows its details, checks and conversation");
+
+    wait_for(
+        "an Approve button",
+        &text_is("[data-testid=approve]", "Approve"),
+    )
+    .await?;
+    click("[data-testid=approve]").await?;
+    wait_for(
+        "the approval to show",
+        &text_is("[data-testid=approve]", "Revoke my approval"),
+    )
+    .await?;
+    wait_for(
+        "my name among the approvers",
+        &text_is("[data-testid=approvers]", "Approved by me"),
+    )
+    .await?;
+    wait_for(
+        "the list to mark it reviewed",
+        &exists(&format!(
+            "{} [data-testid=reviewed-tag]",
+            request("acme/app#7")
+        )),
+    )
+    .await?;
+    click("[data-testid=approve]").await?;
+    wait_for(
+        "the approval revoked",
+        &text_is("[data-testid=approve]", "Approve"),
+    )
+    .await?;
+    wait_for(
+        "no approvers",
+        &text_is("[data-testid=approvers]", "No approvals yet"),
+    )
+    .await?;
+    report("approve and revoke on GitHub update the request and the list");
+
+    fill("[data-testid=comment-box]", "Looks good to me.").await?;
+    click("[data-testid=comment-send]").await?;
+    wait_for(
+        "the new comment in the conversation",
+        &count("[data-testid=conversation] [data-testid=thread]", 3),
+    )
+    .await?;
+    wait_for(
+        "the comment box cleared",
+        "document.querySelector('[data-testid=comment-box]').value === ''",
+    )
+    .await?;
+    wait_for(
+        "the comment's text",
+        &text_has("[data-testid=conversation]", "Looks good to me."),
+    )
+    .await?;
+    report("a comment on the request is posted and appears");
+
+    click("[data-testid=pane-files]").await?;
+    wait_for("the request's diff", &exists(".diff-window .row.added")).await?;
+    wait_for(
+        "a mark on the commented line",
+        &text_is(".diff-window .row.added [data-testid=thread-mark]", "1"),
+    )
+    .await?;
+    click(".diff-window .row.added").await?;
+    wait_for(
+        "the line named in the panel",
+        &text_is("[data-testid=line-place]", "src/a.rs:2"),
+    )
+    .await?;
+    wait_for("the line's thread in the panel", &count(panel_threads, 1)).await?;
+    fill("[data-testid=reply-box]", "Renamed.").await?;
+    click("[data-testid=reply-send]").await?;
+    wait_for(
+        "the reply in the thread",
+        &text_has(panel_threads, "Renamed."),
+    )
+    .await?;
+    wait_for(
+        "the mark to count the reply",
+        &text_is(".diff-window .row.added [data-testid=thread-mark]", "2"),
+    )
+    .await?;
+    fill("[data-testid=line-comment-box]", "One more thought.").await?;
+    click("[data-testid=line-comment-send]").await?;
+    wait_for("a second thread on the line", &count(panel_threads, 2)).await?;
+    wait_for(
+        "the mark to count it",
+        &text_is(".diff-window .row.added [data-testid=thread-mark]", "3"),
+    )
+    .await?;
+    report("line comments show on their line; replying and commenting on a line work");
+
+    click(&request("group/app!2")).await?;
+    wait_for(
+        "the merge request's title",
+        &text_is("[data-testid=request-title]", "Fix the log line"),
+    )
+    .await?;
+    wait_for(
+        "its standing approval",
+        &text_is("[data-testid=approve]", "Revoke my approval"),
+    )
+    .await?;
+    click("[data-testid=approve]").await?;
+    wait_for(
+        "the approval revoked",
+        &text_is("[data-testid=approve]", "Approve"),
+    )
+    .await?;
+    wait_for(
+        "the list to drop the mark",
+        &format!(
+            "!{}",
+            exists(&format!(
+                "{} [data-testid=reviewed-tag]",
+                request("group/app!2")
+            ))
+        ),
+    )
+    .await?;
+    click("[data-testid=approve]").await?;
+    wait_for(
+        "approved again",
+        &text_is("[data-testid=approve]", "Revoke my approval"),
+    )
+    .await?;
+    report("approve and revoke on GitLab update the request and the list");
+
+    wait_for(
+        "the merge request's diff",
+        &exists(".diff-window .row.removed"),
+    )
+    .await?;
+    click(".diff-window .row.removed").await?;
+    wait_for(
+        "the removed line named, on the old side",
+        &text_is("[data-testid=line-place]", "main.go:2 (old side)"),
+    )
+    .await?;
+    fill("[data-testid=line-comment-box]", "Why drop this?").await?;
+    click("[data-testid=line-comment-send]").await?;
+    wait_for("the thread on the removed line", &count(panel_threads, 1)).await?;
+    wait_for(
+        "its mark",
+        &text_is(".diff-window .row.removed [data-testid=thread-mark]", "1"),
+    )
+    .await?;
+    report("a comment on a removed line lands on the old side of a merge request");
+
+    click("[data-testid=review-back]").await?;
+    wait_for(
+        "the repository screen",
+        &exists("[data-testid=branch-button]"),
+    )
+    .await?;
+    js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', metaKey: true })); return true;").await?;
+    wait_for(
+        "Cmd+3 to reopen the reviews",
+        &exists("[data-testid=inbox]"),
+    )
+    .await?;
+    wait_for(
+        "the open request kept",
+        &text_is("[data-testid=request-title]", "Fix the log line"),
+    )
+    .await?;
+    report("Back returns to the repository; Cmd+3 reopens the reviews where they were");
     Ok(())
 }
 

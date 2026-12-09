@@ -318,13 +318,17 @@ fn DiffPane() -> Element {
             }
             match diff {
                 Some(diff) if diff.model.rows.len() > 1 => rsx! {
-                    DiffView {
-                        key: "{selected.path}|{side_label}",
-                        model: diff.model.clone(),
-                        ops,
-                        on_hunk: move |(op, file, hunk)| {
-                            spawn(state.hunk(op, file, hunk));
-                        },
+                    // A one-item keyed list: a new key makes a new view, so the cursor
+                    // and scroll position start over instead of carrying across files.
+                    for view in [format!("{}|{side_label}", selected.path)] {
+                        DiffView {
+                            key: "{view}",
+                            model: diff.model.clone(),
+                            ops: ops.clone(),
+                            on_hunk: move |(op, file, hunk)| {
+                                spawn(state.hunk(op, file, hunk));
+                            },
+                        }
                     }
                 },
                 Some(_) => rsx! {

@@ -108,7 +108,7 @@ pub struct RequestDetail {
 }
 
 /// Which version of a file a line belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Side {
     Old,
     New,

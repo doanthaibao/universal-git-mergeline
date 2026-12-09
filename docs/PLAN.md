@@ -76,7 +76,6 @@ Each milestone ends with something that runs and is tested.
 ### M0. Foundations (done)
 
 Result and measurements: [decisions/0001-interface-stack.md](decisions/0001-interface-stack.md).
-The `forge` crate is created in M4, when it has code to hold.
 
 - Workspace, formatting and lint settings, CI.
 - A window that opens with the theme tokens applied.
@@ -107,7 +106,7 @@ view, and asking for a password or passphrase when Git needs one.
 - History list with commit details and per-commit diff.
 - Fetch, pull, push, with progress and readable errors.
 
-### M4. Review inbox
+### M4. Review inbox (done)
 
 - Accounts: detect `gh` / `glab` tokens, or add a token by hand.
 - Cross-repository list of open merge/pull requests that involve the user.
@@ -116,7 +115,18 @@ view, and asking for a password or passphrase when Git needs one.
 - Clicking a request whose repository is not on disk offers to clone it, or
   to open it in the browser.
 
-### M5. Review a request
+### M5. Review a request (done)
+
+How M4 and M5 turned out differently from the plan above:
+
+- A request is reviewed from the forge's own diff, so nothing needs to be
+  cloned. The offer to clone a repository that is not on disk is dropped;
+  "Open on GitHub/GitLab" remains.
+- Sign-in comes from `gh` and `glab` (or `GITHUB_TOKEN` / `GITLAB_TOKEN`).
+  Adding a token by hand, kept in the Keychain, and hosts other than
+  github.com and gitlab.com are left for later.
+- Also left for later: rendering Markdown, requesting changes, resolving
+  threads, and a review summary sent together with its line comments.
 
 - Request view: description, commits, checks summary.
 - Files changed, using the same diff view as local changes.
@@ -140,12 +150,15 @@ view, and asking for a password or passphrase when Git needs one.
 
 - `git` crate: integration tests against temporary repositories created in
   the test.
-- `forge` crate: tests against recorded response fixtures; no network in CI.
+- `forge` crate: both clients run against a local HTTP server that answers
+  with canned JSON and records what it is sent; no network in CI. A separate
+  read-only test, run by hand, reads the real forges with the machine's
+  sign-in to confirm the answers still have the expected shape.
 - Interface: view logic kept in plain functions and state types that test
   without a window.
 - End to end: `scripts/e2e.sh` builds the app and lets it drive its own
-  window against a throwaway repository with a local remote, checking the
-  result with Git after each step. It needs a desktop session, so it runs by
+  window against a throwaway repository with a local remote and a stand-in
+  forge, checking the result after each step. It needs a desktop session, so it runs by
   hand and not in CI.
 
 ## CI while the repository is private

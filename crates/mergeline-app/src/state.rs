@@ -111,7 +111,7 @@ impl RemoteOp {
 }
 
 /// Runs `work` on a background thread so the interface stays responsive.
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     tokio::task::spawn_blocking(work)
         .await
         .expect("background task panicked")
@@ -607,7 +607,7 @@ impl AppState {
     }
 }
 
-fn bump(generation: &mut Signal<u64>) -> u64 {
+pub(crate) fn bump(generation: &mut Signal<u64>) -> u64 {
     let next = *generation.peek() + 1;
     generation.set(next);
     next
@@ -615,7 +615,7 @@ fn bump(generation: &mut Signal<u64>) -> u64 {
 
 /// Builds the rows for `files` and stores them in `target`, unless a newer
 /// load has started since. A long diff appears plain first.
-async fn present(
+pub(crate) async fn present(
     mut target: Signal<Option<LoadedDiff>>,
     current: Signal<u64>,
     generation: u64,

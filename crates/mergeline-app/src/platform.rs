@@ -46,3 +46,23 @@ pub fn remember(mut recent: Vec<PathBuf>, path: PathBuf) -> Vec<PathBuf> {
     }
     recent
 }
+
+/// Opens `url` in the user's default browser. Only web addresses are opened:
+/// the address comes from a forge's answer, and anything else could start
+/// another program.
+pub fn open_url(url: &str) {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return;
+    }
+    let (program, arguments): (&str, &[&str]) = if cfg!(target_os = "macos") {
+        ("open", &[])
+    } else if cfg!(target_os = "windows") {
+        ("cmd", &["/C", "start", ""])
+    } else {
+        ("xdg-open", &[])
+    };
+    let _ = std::process::Command::new(program)
+        .args(arguments)
+        .arg(url)
+        .spawn();
+}

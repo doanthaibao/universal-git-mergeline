@@ -8,6 +8,8 @@ mod diff_view;
 mod e2e;
 mod history;
 mod platform;
+mod review;
+mod review_state;
 mod state;
 mod toolbar;
 mod welcome;
@@ -21,6 +23,8 @@ use crate::branches::BranchMenu;
 use crate::changes::ChangesTab;
 use crate::dialog::ConfirmDialog;
 use crate::history::HistoryTab;
+use crate::review::ReviewScreen;
+use crate::review_state::ReviewState;
 use crate::state::{AppState, Tab};
 use crate::toolbar::Toolbar;
 use crate::welcome::Welcome;
@@ -58,7 +62,7 @@ const WINDOW_EVENTS: &str = r#"
     window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             dioxus.send('escape');
-        } else if ((e.metaKey || e.ctrlKey) && ['o', 'r', 'b', '1', '2'].includes(e.key.toLowerCase())) {
+        } else if ((e.metaKey || e.ctrlKey) && ['o', 'r', 'b', '1', '2', '3'].includes(e.key.toLowerCase())) {
             e.preventDefault();
             dioxus.send(e.key.toLowerCase());
         }
@@ -66,17 +70,32 @@ const WINDOW_EVENTS: &str = r#"
     await new Promise(() => {});
 "#;
 
-async fn handle_window_event(mut state: AppState, event: &str) {
+async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &str) {
     let open = state.repo.peek().is_some();
+    let reviewing = *reviews.open.peek();
     match event {
-        "o" => state.choose_and_open().await,
+        "3" => reviews.show(),
+        "r" if reviewing => reviews.refresh().await,
+        "escape" if reviewing => reviews.hide(),
+        "focus" if reviewing => {}
+        "o" => {
+            reviews.hide();
+            state.choose_and_open().await;
+        }
         "escape" if state.confirm.peek().is_some() => state.cancel_confirm(),
         "escape" => state.branch_menu.set(false),
         _ if !open => {}
         "focus" | "r" => state.refresh().await,
-        "b" => state.open_branch_menu().await,
-        "1" => state.show_tab(Tab::Changes).await,
-        "2" => state.show_tab(Tab::History).await,
+        "b" if !reviewing => state.open_branch_menu().await,
+        "1" | "2" => {
+            reviews.hide();
+            let tab = if event == "1" {
+                Tab::Changes
+            } else {
+                Tab::History
+            };
+            state.show_tab(tab).await;
+        }
         _ => {}
     }
 }
@@ -88,6 +107,8 @@ fn App() -> Element {
     }
     let state = use_hook(AppState::new);
     use_context_provider(|| state);
+    let reviews = use_hook(ReviewState::new);
+    use_context_provider(|| reviews);
 
     use_future(move || async move {
         if let Some(path) = startup_repo(&state) {
@@ -100,7 +121,7 @@ fn App() -> Element {
     use_future(move || async move {
         let mut events = document::eval(WINDOW_EVENTS);
         while let Ok(event) = events.recv::<String>().await {
-            handle_window_event(state, &event).await;
+            handle_window_event(state, reviews, &event).await;
         }
     });
 
@@ -108,7 +129,9 @@ fn App() -> Element {
     let tab = *state.tab.read();
     rsx! {
         div { class: "app",
-            if open {
+            if *reviews.open.read() {
+                ReviewScreen {}
+            } else if open {
                 Toolbar {}
                 match tab {
                     Tab::Changes => rsx! { ChangesTab {} },

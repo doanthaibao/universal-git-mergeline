@@ -32,4 +32,17 @@ echo "edited" >> keep.txt
 echo "brand new" > new.txt
 cd - > /dev/null
 
-MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" ./target/release/mergeline "$repo"
+# A stand-in for GitHub and GitLab, so the review steps post nothing real.
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 scripts/mock_forge.py "$port" &
+forge=$!
+trap 'kill "$forge" 2>/dev/null; rm -rf "$work"' EXIT
+for _ in $(seq 1 50); do
+  curl -s -o /dev/null "http://127.0.0.1:$port/" && break
+  sleep 0.1
+done
+
+MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" \
+  MERGELINE_GITHUB_API="http://127.0.0.1:$port/gh" GITHUB_TOKEN=mock-token \
+  MERGELINE_GITLAB_API="http://127.0.0.1:$port/gl" GITLAB_TOKEN=mock-token \
+  ./target/release/mergeline "$repo"

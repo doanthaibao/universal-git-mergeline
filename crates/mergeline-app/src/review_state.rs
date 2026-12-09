@@ -1,0 +1,579 @@
+//! State and actions for the review inbox and the request that is open.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use dioxus::prelude::*;
+use mergeline_core::diff::LineKind;
+use mergeline_core::review::{
+    Anchor, ForgeKind, LineTarget, Request, RequestDetail, RequestId, Side, Thread,
+};
+use mergeline_forge::{Account, Forge, ForgeResult, connect, default_accounts};
+use mergeline_view::rows::Row;
+
+use crate::state::{LoadedDiff, Notice, blocking, bump, present};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReviewFilter {
+    Any,
+    Reviewed,
+    NotReviewed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AuthorFilter {
+    Any,
+    Mine,
+    Others,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pane {
+    Conversation,
+    Files,
+}
+
+/// How one forge host answered the last inbox refresh.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountStatus {
+    pub account: Account,
+    /// The signed-in user and how many requests came back, or what went wrong.
+    pub outcome: Result<(String, usize), String>,
+}
+
+/// The requests that pass both filters, most recently updated first.
+pub fn filtered(requests: &[Request], review: ReviewFilter, author: AuthorFilter) -> Vec<Request> {
+    let mut shown: Vec<Request> = requests
+        .iter()
+        .filter(|r| match review {
+            ReviewFilter::Any => true,
+            ReviewFilter::Reviewed => r.reviewed_by_me,
+            ReviewFilter::NotReviewed => !r.reviewed_by_me,
+        })
+        .filter(|r| match author {
+            AuthorFilter::Any => true,
+            AuthorFilter::Mine => r.created_by_me,
+            AuthorFilter::Others => !r.created_by_me,
+        })
+        .cloned()
+        .collect();
+    shown.sort_by_key(|r| std::cmp::Reverse(r.updated));
+    shown
+}
+
+/// The word for "the signed-in user has reviewed this" on each forge: GitLab
+/// records approvals, GitHub records reviews of any kind.
+pub fn reviewed_word(kind: ForgeKind) -> &'static str {
+    match kind {
+        ForgeKind::GitHub => "Reviewed",
+        ForgeKind::GitLab => "Approved",
+    }
+}
+
+/// The diff line at `row`, as a place to comment. `None` for a file or hunk
+/// header.
+pub fn line_target(diff: &LoadedDiff, row: usize) -> Option<LineTarget> {
+    let Row::Line { old_no, new_no, .. } = diff.model.rows.get(row)? else {
+        return None;
+    };
+    // The hunk header above the line says which file it belongs to.
+    let file = diff.model.rows[..row]
+        .iter()
+        .rev()
+        .find_map(|above| match above {
+            Row::Hunk { file, .. } => Some(*file),
+            _ => None,
+        })?;
+    let file = diff.files.get(file)?;
+    Some(LineTarget {
+        old_path: file.old_path.clone(),
+        new_path: file.new_path.clone(),
+        old_line: *old_no,
+        new_line: *new_no,
+    })
+}
+
+/// For each diff row that threads are attached to, the indexes of those
+/// threads in `threads`.
+pub fn thread_rows(diff: &LoadedDiff, threads: &[Thread]) -> HashMap<usize, Vec<usize>> {
+    let mut by_anchor: HashMap<(&str, Side, u32), Vec<usize>> = HashMap::new();
+    for (index, thread) in threads.iter().enumerate() {
+        if let Some(Anchor { path, line, side }) = &thread.anchor {
+            by_anchor
+                .entry((path.as_str(), *side, *line))
+                .or_default()
+                .push(index);
+        }
+    }
+    let mut rows: HashMap<usize, Vec<usize>> = HashMap::new();
+    if by_anchor.is_empty() {
+        return rows;
+    }
+    let mut file = None;
+    for (row, entry) in diff.model.rows.iter().enumerate() {
+        match entry {
+            Row::Hunk { file: index, .. } => file = diff.files.get(*index),
+            Row::Line {
+                kind,
+                old_no,
+                new_no,
+                ..
+            } => {
+                let Some(file) = file else { continue };
+                // An unchanged line answers to both of its numbers.
+                let new_side = (*kind != LineKind::Removed)
+                    .then_some(())
+                    .and(*new_no)
+                    .and_then(|line| by_anchor.get(&(file.new_path.as_str(), Side::New, line)));
+                let old_side = (*kind != LineKind::Added)
+                    .then_some(())
+                    .and(*old_no)
+                    .and_then(|line| by_anchor.get(&(file.old_path.as_str(), Side::Old, line)));
+                for found in [new_side, old_side].into_iter().flatten() {
+                    rows.entry(row).or_default().extend(found);
+                }
+            }
+            Row::File { .. } => {}
+        }
+    }
+    rows
+}
+
+type Clients = HashMap<Account, Arc<dyn Forge>>;
+
+#[derive(Clone, Copy)]
+pub struct ReviewState {
+    /// The review screen is showing.
+    pub open: Signal<bool>,
+    clients: Signal<Clients>,
+    pub accounts: Signal<Vec<AccountStatus>>,
+    pub requests: Signal<Vec<Request>>,
+    pub loading: Signal<bool>,
+    pub review_filter: Signal<ReviewFilter>,
+    pub author_filter: Signal<AuthorFilter>,
+    pub selected: Signal<Option<RequestId>>,
+    pub detail: Signal<Option<RequestDetail>>,
+    pub threads: Signal<Vec<Thread>>,
+    pub diff: Signal<Option<LoadedDiff>>,
+    generation: Signal<u64>,
+    pub pane: Signal<Pane>,
+    /// The diff row the cursor is on, in the Files pane.
+    pub cursor_row: Signal<usize>,
+    /// An approval or a comment is on its way to the forge.
+    pub sending: Signal<bool>,
+    pub notice: Signal<Option<Notice>>,
+}
+
+impl ReviewState {
+    /// Creates the signals. Call once, from the root component.
+    pub fn new() -> Self {
+        Self {
+            open: Signal::new(false),
+            clients: Signal::new(HashMap::new()),
+            accounts: Signal::new(Vec::new()),
+            requests: Signal::new(Vec::new()),
+            loading: Signal::new(false),
+            review_filter: Signal::new(ReviewFilter::Any),
+            author_filter: Signal::new(AuthorFilter::Any),
+            selected: Signal::new(None),
+            detail: Signal::new(None),
+            threads: Signal::new(Vec::new()),
+            diff: Signal::new(None),
+            generation: Signal::new(0),
+            pane: Signal::new(Pane::Conversation),
+            cursor_row: Signal::new(0),
+            sending: Signal::new(false),
+            notice: Signal::new(None),
+        }
+    }
+
+    fn fail(&mut self, err: impl std::fmt::Display) {
+        self.notice.set(Some(Notice {
+            error: true,
+            text: err.to_string(),
+        }));
+    }
+
+    fn say(&mut self, text: impl Into<String>) {
+        self.notice.set(Some(Notice {
+            error: false,
+            text: text.into(),
+        }));
+    }
+
+    /// Shows the review screen, loading the inbox the first time.
+    ///
+    /// The load runs from the app's root: the button that calls this is on a
+    /// screen that goes away, and a task dies with the component that began it.
+    pub fn show(mut self) {
+        self.open.set(true);
+        if self.accounts.peek().is_empty() {
+            dioxus::core::spawn_forever(self.refresh());
+        }
+    }
+
+    pub fn hide(mut self) {
+        self.open.set(false);
+    }
+
+    /// Asks every forge for its open requests.
+    pub async fn refresh(mut self) {
+        if *self.loading.peek() {
+            return;
+        }
+        self.loading.set(true);
+        self.notice.set(None);
+        let known = self.clients.peek().clone();
+        // Each forge is asked on its own thread, so a slow one delays nobody.
+        let tasks: Vec<_> = default_accounts()
+            .into_iter()
+            .map(|account| {
+                let client = known.get(&account).cloned();
+                tokio::task::spawn_blocking(move || {
+                    let loaded = (|| -> ForgeResult<_> {
+                        let client = match client {
+                            Some(client) => client,
+                            None => Arc::from(connect(&account)?),
+                        };
+                        let viewer = client.viewer()?;
+                        let requests = client.inbox()?;
+                        Ok((client, viewer, requests))
+                    })();
+                    (account, loaded)
+                })
+            })
+            .collect();
+        let mut statuses = Vec::new();
+        let mut requests = Vec::new();
+        for task in tasks {
+            let Ok((account, loaded)) = task.await else {
+                continue;
+            };
+            let outcome = match loaded {
+                Ok((client, viewer, found)) => {
+                    self.clients.write().insert(account.clone(), client);
+                    let count = found.len();
+                    requests.extend(found);
+                    Ok((viewer, count))
+                }
+                Err(err) => Err(err.to_string()),
+            };
+            statuses.push(AccountStatus { account, outcome });
+        }
+        self.accounts.set(statuses);
+        self.requests.set(requests);
+        self.loading.set(false);
+
+        let selected = self.selected.peek().clone();
+        let still_listed = selected
+            .as_ref()
+            .is_some_and(|id| self.requests.peek().iter().any(|r| r.id == *id));
+        if selected.is_some() && !still_listed {
+            self.selected.set(None);
+            self.detail.set(None);
+            self.threads.set(Vec::new());
+            self.diff.set(None);
+        }
+    }
+
+    fn client_for(&self, id: &RequestId) -> Option<Arc<dyn Forge>> {
+        let account = Account {
+            kind: id.kind,
+            host: id.host.clone(),
+        };
+        self.clients.peek().get(&account).cloned()
+    }
+
+    /// Opens a request: its details, conversation and diff.
+    pub async fn select(mut self, id: RequestId) {
+        let Some(client) = self.client_for(&id) else {
+            return;
+        };
+        let generation = bump(&mut self.generation);
+        self.selected.set(Some(id.clone()));
+        self.detail.set(None);
+        self.threads.set(Vec::new());
+        self.diff.set(None);
+        self.cursor_row.set(0);
+        self.notice.set(None);
+
+        let (for_detail, for_threads) = (client.clone(), client.clone());
+        let (detail_id, threads_id, diff_id) = (id.clone(), id.clone(), id);
+        let detail = tokio::task::spawn_blocking(move || for_detail.detail(&detail_id));
+        let threads = tokio::task::spawn_blocking(move || for_threads.threads(&threads_id));
+        let diff = tokio::task::spawn_blocking(move || client.diff(&diff_id));
+
+        let current = |state: &Self| generation == *state.generation.peek();
+        match detail.await {
+            Ok(Ok(detail)) if current(&self) => self.detail.set(Some(detail)),
+            Ok(Err(err)) if current(&self) => self.fail(err),
+            _ => {}
+        }
+        match threads.await {
+            Ok(Ok(threads)) if current(&self) => self.threads.set(threads),
+            Ok(Err(err)) if current(&self) => self.fail(err),
+            _ => {}
+        }
+        match diff.await {
+            Ok(Ok(files)) if current(&self) => {
+                present(self.diff, self.generation, generation, files).await;
+            }
+            Ok(Err(err)) if current(&self) => self.fail(err),
+            _ => {}
+        }
+    }
+
+    /// Re-reads the open request's details and conversation after a change,
+    /// and carries its marks back into the inbox list.
+    async fn reload_open(mut self) {
+        let Some(id) = self.selected.peek().clone() else {
+            return;
+        };
+        let Some(client) = self.client_for(&id) else {
+            return;
+        };
+        let generation = *self.generation.peek();
+        let loaded = blocking(move || {
+            Ok::<_, mergeline_forge::ForgeError>((client.detail(&id)?, client.threads(&id)?))
+        })
+        .await;
+        if generation != *self.generation.peek() {
+            return;
+        }
+        match loaded {
+            Ok((detail, threads)) => {
+                if let Some(listed) = self
+                    .requests
+                    .write()
+                    .iter_mut()
+                    .find(|r| r.id == detail.request.id)
+                {
+                    *listed = detail.request.clone();
+                }
+                self.detail.set(Some(detail));
+                self.threads.set(threads);
+            }
+            Err(err) => self.fail(err),
+        }
+    }
+
+    /// Sends one change to the forge, then re-reads the open request.
+    /// Returns whether the forge accepted it.
+    async fn send(
+        mut self,
+        done: &str,
+        action: impl FnOnce(&dyn Forge) -> ForgeResult<()> + Send + 'static,
+    ) -> bool {
+        let client = self
+            .selected
+            .peek()
+            .as_ref()
+            .and_then(|id| self.client_for(id));
+        let Some(client) = client else { return false };
+        if *self.sending.peek() {
+            return false;
+        }
+        self.sending.set(true);
+        let result = blocking(move || action(client.as_ref())).await;
+        self.sending.set(false);
+        match result {
+            Ok(()) => {
+                self.say(done);
+                self.reload_open().await;
+                true
+            }
+            Err(err) => {
+                self.fail(err);
+                false
+            }
+        }
+    }
+
+    /// Approves the open request, or takes the approval back.
+    pub async fn toggle_approval(self) {
+        let Some(detail) = self.detail.peek().clone() else {
+            return;
+        };
+        let id = detail.request.id.clone();
+        if detail.approved_by_me {
+            self.send("Approval revoked.", move |forge| forge.revoke_approval(&id))
+                .await;
+        } else {
+            self.send("Approved.", move |forge| forge.approve(&id))
+                .await;
+        }
+    }
+
+    /// Posts a comment on the request as a whole. Returns whether it was sent.
+    pub async fn comment(self, body: String) -> bool {
+        let Some(id) = self.selected.peek().clone() else {
+            return false;
+        };
+        self.send("Comment added.", move |forge| forge.comment(&id, &body))
+            .await
+    }
+
+    /// Posts a comment on the diff line under the cursor.
+    pub async fn comment_on_line(self, body: String) -> bool {
+        let detail = self.detail.peek().clone();
+        let target = self
+            .diff
+            .peek()
+            .as_ref()
+            .and_then(|diff| line_target(diff, *self.cursor_row.peek()));
+        let (Some(detail), Some(target)) = (detail, target) else {
+            return false;
+        };
+        self.send("Comment added.", move |forge| {
+            forge.comment_on_line(&detail, &target, &body)
+        })
+        .await
+    }
+
+    pub async fn reply(self, thread: Thread, body: String) -> bool {
+        let Some(id) = self.selected.peek().clone() else {
+            return false;
+        };
+        self.send("Reply added.", move |forge| {
+            forge.reply(&id, &thread, &body)
+        })
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use super::*;
+    use mergeline_view::rows::{self, Highlight};
+
+    fn request(number: u64, mine: bool, reviewed: bool, updated: i64) -> Request {
+        Request {
+            id: RequestId {
+                kind: ForgeKind::GitHub,
+                host: "github.com".into(),
+                repo: "acme/app".into(),
+                number,
+            },
+            title: String::new(),
+            author: String::new(),
+            draft: false,
+            updated,
+            url: String::new(),
+            created_by_me: mine,
+            reviewed_by_me: reviewed,
+        }
+    }
+
+    #[test]
+    fn filters_combine_and_newest_comes_first() {
+        let requests = [
+            request(1, true, false, 10),
+            request(2, false, false, 30),
+            request(3, false, true, 20),
+            request(4, true, true, 40),
+        ];
+        let numbers = |review, author| -> Vec<u64> {
+            filtered(&requests, review, author)
+                .iter()
+                .map(|r| r.id.number)
+                .collect()
+        };
+        assert_eq!(numbers(ReviewFilter::Any, AuthorFilter::Any), [4, 2, 3, 1]);
+        assert_eq!(numbers(ReviewFilter::Reviewed, AuthorFilter::Any), [4, 3]);
+        assert_eq!(
+            numbers(ReviewFilter::NotReviewed, AuthorFilter::Any),
+            [2, 1]
+        );
+        assert_eq!(numbers(ReviewFilter::Any, AuthorFilter::Mine), [4, 1]);
+        assert_eq!(
+            numbers(ReviewFilter::NotReviewed, AuthorFilter::Others),
+            [2],
+            "what is waiting on me"
+        );
+    }
+
+    fn loaded() -> LoadedDiff {
+        let files = mergeline_git::diff::parse(
+            "\
+diff --git a/old.rs b/new.rs
+similarity index 80%
+rename from old.rs
+rename to new.rs
+--- a/old.rs
++++ b/new.rs
+@@ -5,3 +5,3 @@
+ keep
+-gone
++fresh
+ tail
+",
+        );
+        let model = rows::build(&files, Highlight::Skip);
+        LoadedDiff {
+            files: Arc::new(files),
+            model: Rc::new(model),
+        }
+    }
+
+    #[test]
+    fn a_row_maps_to_the_line_and_file_it_shows() {
+        let diff = loaded();
+        // Rows: 0 file, 1 hunk, 2 keep, 3 gone, 4 fresh, 5 tail.
+        assert_eq!(line_target(&diff, 0), None);
+        assert_eq!(line_target(&diff, 1), None);
+        let keep = line_target(&diff, 2).unwrap();
+        assert_eq!((keep.old_line, keep.new_line), (Some(5), Some(5)));
+        assert_eq!(
+            (keep.old_path.as_str(), keep.new_path.as_str()),
+            ("old.rs", "new.rs")
+        );
+        assert_eq!(
+            line_target(&diff, 3).unwrap().anchor().unwrap().side,
+            Side::Old
+        );
+        let fresh = line_target(&diff, 4).unwrap();
+        assert_eq!((fresh.old_line, fresh.new_line), (None, Some(6)));
+        assert_eq!(line_target(&diff, 99), None);
+    }
+
+    #[test]
+    fn threads_land_on_the_row_of_their_side_and_line() {
+        let diff = loaded();
+        let thread = |path: &str, line, side| Thread {
+            id: String::new(),
+            anchor: Some(Anchor {
+                path: path.into(),
+                line,
+                side,
+            }),
+            comments: Vec::new(),
+            can_reply: true,
+        };
+        let threads = [
+            thread("new.rs", 6, Side::New),
+            thread("old.rs", 6, Side::Old),
+            thread("new.rs", 5, Side::New),
+            thread("old.rs", 5, Side::Old),
+            thread("new.rs", 99, Side::New),
+            Thread {
+                anchor: None,
+                ..thread("x", 1, Side::New)
+            },
+        ];
+        let rows = thread_rows(&diff, &threads);
+        assert_eq!(rows.get(&4), Some(&vec![0]), "the added line");
+        assert_eq!(
+            rows.get(&3),
+            Some(&vec![1]),
+            "the removed line, by its old number"
+        );
+        assert_eq!(
+            rows.get(&2),
+            Some(&vec![2, 3]),
+            "an unchanged line answers to both sides"
+        );
+        assert_eq!(rows.len(), 3, "a line outside the diff has no row");
+    }
+}

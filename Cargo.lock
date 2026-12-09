@@ -2608,6 +2608,7 @@ dependencies = [
  "dioxus",
  "dirs 7.0.0",
  "mergeline-core",
+ "mergeline-forge",
  "mergeline-git",
  "mergeline-view",
  "rfd 0.18.0",
