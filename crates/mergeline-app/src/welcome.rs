@@ -13,7 +13,7 @@ pub fn Welcome() -> Element {
     let recent = state.recent.read().clone();
     rsx! {
         main { class: "welcome", "data-testid": "welcome",
-            h1 { "Mergeline" }
+            h1 { {crate::platform::APP_NAME} }
             p { class: "lede", "Open a folder that holds a Git repository." }
             button {
                 class: "action primary",

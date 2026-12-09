@@ -5,6 +5,9 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+/// The app's name, as shown to the user.
+pub const APP_NAME: &str = "Universal Git Mergeline";
+
 /// How many recent repositories are remembered.
 const RECENT_LIMIT: usize = 12;
 
@@ -22,7 +25,16 @@ pub async fn pick_folder() -> Option<PathBuf> {
 fn config_dir() -> Option<PathBuf> {
     match std::env::var_os("MERGELINE_CONFIG_DIR") {
         Some(dir) => Some(PathBuf::from(dir)),
-        None => dirs::config_dir().map(|dir| dir.join("Mergeline")),
+        None => {
+            let base = dirs::config_dir()?;
+            let folder = base.join(APP_NAME);
+            // Carry over what was saved under the app's first name.
+            let earlier = base.join("Mergeline");
+            if !folder.exists() && earlier.is_dir() {
+                let _ = std::fs::rename(&earlier, &folder);
+            }
+            Some(folder)
+        }
     }
 }
 

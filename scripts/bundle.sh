@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds Mergeline.app and a .dmg holding it, in target/bundle/.
+# Builds "Universal Git Mergeline.app" and a .dmg holding it, in target/bundle/.
 #
 # The app is ad-hoc signed: it runs on this Mac, and on another Mac after the
 # user allows it once (right-click, Open). It is not notarised.
@@ -11,7 +11,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 out="target/bundle"
-app="$out/Mergeline.app"
+name="Universal Git Mergeline"
+app="$out/$name.app"
 
 if [[ "${1:-}" == "--universal" ]]; then
   for target in aarch64-apple-darwin x86_64-apple-darwin; do
@@ -49,9 +50,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Mergeline</string>
-  <key>CFBundleDisplayName</key><string>Mergeline</string>
-  <key>CFBundleIdentifier</key><string>com.doanthaibao.mergeline</string>
+  <key>CFBundleName</key><string>$name</string>
+  <key>CFBundleDisplayName</key><string>$name</string>
+  <key>CFBundleIdentifier</key><string>com.doanthaibao.universal-git-mergeline</string>
   <key>CFBundleExecutable</key><string>mergeline</string>
   <key>CFBundleIconFile</key><string>Mergeline</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -67,14 +68,14 @@ PLIST
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
-dmg="$out/Mergeline-$version-$suffix.dmg"
+dmg="$out/Universal-Git-Mergeline-$version-$suffix.dmg"
 staging="$out/dmg"
 mkdir -p "$staging"
 cp -R "$app" "$staging/"
 ln -s /Applications "$staging/Applications"
 # hdiutil now and then fails with "Resource busy" right after the copy.
 for attempt in 1 2 3; do
-  hdiutil create -quiet -volname "Mergeline $version" -srcfolder "$staging" -ov -format UDZO "$dmg" && break
+  hdiutil create -quiet -volname "$name $version" -srcfolder "$staging" -ov -format UDZO "$dmg" && break
   [[ "$attempt" == 3 ]] && { echo "hdiutil could not create the disk image" >&2; exit 1; }
   sleep 2
 done

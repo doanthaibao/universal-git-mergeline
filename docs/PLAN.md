@@ -1,4 +1,4 @@
-# Mergeline plan
+# Universal Git Mergeline: plan
 
 ## Goal
 
@@ -12,8 +12,7 @@ v0.1.
 - **Written from scratch.** No code, text, screenshots, icons or other assets
   are taken from any earlier project. Features are specified here from what
   the app should do, then designed and implemented new.
-- **Private until ready.** The repository stays private through v0.1. The
-  public-launch checklist at the end of this file gates the switch.
+- **Public from 0.1.** The repository is public and MIT licensed.
 - **macOS first, portable by construction.** Platform-specific code sits
   behind small interfaces from the start so the Windows and Linux ports add
   code instead of rewriting it.
@@ -28,7 +27,7 @@ v0.1.
 | Git access | System `git` through a typed command layer | Behaves exactly like the user's own Git: their config, credentials, hooks and signing all apply. A library is considered later for read-heavy paths if profiling asks for it. |
 | Forge access | Direct HTTP (REST/GraphQL) behind one `Forge` trait, GitHub and GitLab from day one | Designing against two forges at once keeps the trait honest. |
 | Forge sign-in | Reuse the token from `gh` / `glab` when present; otherwise a personal access token stored in the macOS Keychain | No OAuth app to register; the app never writes a token to disk in plain text. |
-| Licence | Not chosen yet | Decided before the repository goes public. |
+| Licence | MIT | Short and permissive; anyone may use, change and share the code. |
 
 Risks accepted with these choices:
 
@@ -134,8 +133,8 @@ How M4 and M5 turned out differently from the plan above:
 
 ### M6. Ship v0.1 (done)
 
-`scripts/bundle.sh` builds the app and disk image. The release workflow that
-runs it on a version tag has not been run yet, to save paid macOS minutes.
+`scripts/bundle.sh` builds the app and disk image; the release workflow runs
+it on a version tag.
 
 - Settings, key binding list, light and dark theme.
 - `.app` bundle and `.dmg`, ad-hoc signed.
@@ -171,18 +170,18 @@ runs it on a version tag has not been run yet, to save paid macOS minutes.
   forge, checking the result after each step. It needs a desktop session, so it runs by
   hand and not in CI.
 
-## CI while the repository is private
+## CI and releases
 
-Private repositories pay for runner minutes, and macOS minutes cost the most.
-
-- Every push: formatting, lint and the tests of the non-interface crates, on
-  Linux.
-- macOS build, lint and tests of the whole workspace: on demand.
+- Every push and pull request: formatting and the theme contrast check on
+  Linux; lint, tests and a build of the app and its disk image on macOS.
+- A version tag (`v0.1.0`) builds the universal app and attaches the `.dmg`
+  to a draft release. Publishing the draft is done by hand.
 
 ## Public-launch checklist
 
-- Choose a licence.
-- Check the name against trademarks and register a domain if wanted.
-- README with screenshots taken from this app.
-- Full CI matrix switched on.
-- Signed and notarised macOS build.
+- [x] Choose a licence (MIT).
+- [x] Make the repository public.
+- [x] CI builds the macOS app on every push.
+- [ ] Check the name against trademarks; register a domain if wanted.
+- [ ] README screenshots, taken from this app.
+- [ ] A signed and notarised macOS build (needs an Apple Developer account).

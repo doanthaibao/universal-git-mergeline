@@ -94,7 +94,7 @@ pub fn SettingsDialog() -> Element {
                 section { class: "settings-section",
                     h3 { "Accounts" }
                     p { class: "hint",
-                        "Mergeline uses the sign-in that gh and glab hold. Sign in or out with those tools, then check again."
+                        "The app uses the sign-in that gh and glab hold. Sign in or out with those tools, then check again."
                     }
                     if accounts.is_empty() {
                         p { class: "account", "Not checked yet." }
@@ -136,7 +136,7 @@ pub fn SettingsDialog() -> Element {
 
                 section { class: "settings-section",
                     h3 { "About" }
-                    p { class: "account", "Mergeline {env!(\"CARGO_PKG_VERSION\")}" }
+                    p { class: "account", "{platform::APP_NAME} {env!(\"CARGO_PKG_VERSION\")}" }
                     p { class: "account", "Settings and recent repositories are kept in {platform::config_path()}" }
                 }
 

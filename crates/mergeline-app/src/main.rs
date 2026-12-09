@@ -51,7 +51,7 @@ fn head(theme: platform::Theme) -> String {
 
 fn main() {
     let window = WindowBuilder::new()
-        .with_title("Mergeline")
+        .with_title(platform::APP_NAME)
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(820.0, 520.0));
     let config = Config::new()

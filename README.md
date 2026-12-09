@@ -1,21 +1,30 @@
-# Mergeline
+# Universal Git Mergeline
 
 A native Git client written in Rust: local Git work and merge/pull request
-review in one window. macOS first; Windows and Linux follow.
+review on GitHub and GitLab in one window. macOS first; Windows and Linux
+follow. "Mergeline" for short.
 
-Status: version 0.1, macOS. Local Git work and reviewing requests on GitHub
-and GitLab both work. See [docs/PLAN.md](docs/PLAN.md) for what comes next.
+[![ci](https://github.com/doanthaibao/universal-git-mergeline/actions/workflows/ci.yml/badge.svg)](https://github.com/doanthaibao/universal-git-mergeline/actions/workflows/ci.yml)
+
+Status: version 0.1, macOS. See [docs/PLAN.md](docs/PLAN.md) for what comes
+next. Licensed under the [MIT License](LICENSE).
 
 ## Get the app
 
+Download the `.dmg` from the
+[latest release](https://github.com/doanthaibao/universal-git-mergeline/releases/latest),
+open it, and drag the app to Applications. The app is ad-hoc signed and not
+notarised, so the first time you start it, right-click the app and choose
+Open.
+
+Or build it yourself:
+
 ```sh
 scripts/bundle.sh --universal
-open target/bundle/Mergeline.app          # or drag it out of the .dmg beside it
+open "target/bundle/Universal Git Mergeline.app"
 ```
 
-This builds `Mergeline.app` and a `.dmg` for Apple silicon and Intel. The app
-is ad-hoc signed and not notarised: it runs on the Mac that built it, and on
-another Mac after you allow it once (right-click the app, then Open).
+This builds the app and a `.dmg` for Apple silicon and Intel.
 
 To run it without packaging:
 
@@ -49,7 +58,7 @@ cargo run --release -p mergeline-app -- ~/code/project
 
 ## Signing in to GitHub and GitLab
 
-Mergeline uses the sign-in that each forge's own tool already holds, so there
+The app uses the sign-in that each forge's own tool already holds, so there
 is nothing to set up in the app:
 
 ```sh

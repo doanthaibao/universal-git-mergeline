@@ -43,7 +43,7 @@ fn sign_in_command(kind: ForgeKind, host: &str) -> String {
 fn status_meaning(status: u16) -> String {
     match status {
         400 => "The server did not understand the request.".to_string(),
-        403 => "You are not allowed to do this. Your account, or the sign-in Mergeline uses, \
+        403 => "You are not allowed to do this. Your account, or the sign-in the app uses, \
                 may lack the permission."
             .to_string(),
         404 => "Not found. It may have been removed, or your account cannot see it.".to_string(),

@@ -1,9 +1,8 @@
 name: ci
 
-# The repository is private, so runner minutes are billed and macOS minutes
-# cost the most. Every push checks formatting and the crates that need no
-# window system, on Linux. The macOS job builds and tests the whole workspace,
-# application included, and runs only when started by hand.
+# Every push and pull request: formatting and the theme contrast check on
+# Linux, then lint, tests and a release build of the whole workspace on macOS,
+# the platform the app ships for.
 
 on:
   push:
@@ -22,7 +21,7 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  linux:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -35,13 +34,13 @@ jobs:
         run: cargo fmt --all --check
       - name: Theme contrast
         run: python3 scripts/check_contrast.py
+      # The crates below need no window system, so they are also proven on Linux.
       - name: Lint
         run: cargo clippy --workspace --exclude mergeline-app --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace --exclude mergeline-app
 
   macos:
-    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
@@ -54,5 +53,11 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace
-      - name: Build
-        run: cargo build --release -p mergeline-app
+      - name: Build the app and disk image
+        run: scripts/bundle.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Universal-Git-Mergeline-dmg
+          path: target/bundle/*.dmg
+          if-no-files-found: error
+          retention-days: 14
