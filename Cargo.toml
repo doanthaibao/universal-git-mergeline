@@ -10,6 +10,7 @@ publish = false
 
 [workspace.dependencies]
 mergeline-core = { path = "crates/mergeline-core" }
+mergeline-forge = { path = "crates/mergeline-forge" }
 mergeline-git = { path = "crates/mergeline-git" }
 mergeline-view = { path = "crates/mergeline-view" }
 
