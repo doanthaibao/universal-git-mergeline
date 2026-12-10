@@ -34,4 +34,11 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" target/bundle/*.dmg --draft --title "Universal Git Mergeline $GITHUB_REF_NAME" --generate-notes
+        run: |
+          # The release's notes are this version's section of CHANGELOG.md,
+          # which is also what the app shows when it offers the update.
+          version="${GITHUB_REF_NAME#v}"
+          awk -v heading="## $version" '$0 ~ "^## " { on = (index($0, heading) == 1) ; next } on' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
+          gh release create "$GITHUB_REF_NAME" target/bundle/*.dmg --draft \
+            --title "Universal Git Mergeline $GITHUB_REF_NAME" --notes-file notes.md

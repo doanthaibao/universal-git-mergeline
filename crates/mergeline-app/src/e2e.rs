@@ -509,6 +509,52 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     click("[data-testid=settings-close]").await?;
     report("Settings shows each forge account and who is signed in");
 
+    wait_for(
+        "the newer version noticed at launch",
+        &exists("[data-testid=update-tag]"),
+    )
+    .await?;
+    click("[data-testid=open-settings]").await?;
+    wait_for(
+        "the newer version named",
+        &text_has(
+            "[data-testid=update-status]",
+            "Version 99.0.0 is available. You have ",
+        ),
+    )
+    .await?;
+    wait_for(
+        "its release notes",
+        &text_is(
+            "[data-testid=release-notes]",
+            "- A newer version, for the test.",
+        ),
+    )
+    .await?;
+    wait_for(
+        "a download button for the disk image",
+        &text_is("[data-testid=download-update]", "Download version 99.0.0"),
+    )
+    .await?;
+    click("[data-testid=check-update]").await?;
+    wait_for(
+        "a second check to agree",
+        &text_has("[data-testid=update-status]", "Version 99.0.0 is available"),
+    )
+    .await?;
+    click("[data-testid=auto-update]").await?;
+    wait_until("the automatic check turned off and saved", || {
+        saved().contains("\"check_updates\": false")
+    })
+    .await?;
+    click("[data-testid=auto-update]").await?;
+    wait_until("and turned back on", || {
+        saved().contains("\"check_updates\": true")
+    })
+    .await?;
+    click("[data-testid=settings-close]").await?;
+    report("Settings finds a newer release, shows its notes and offers the download");
+
     js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', metaKey: true })); return true;").await?;
     wait_for(
         "the guide to open with Cmd+slash",

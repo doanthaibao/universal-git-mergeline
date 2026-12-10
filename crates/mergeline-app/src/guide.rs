@@ -156,6 +156,23 @@ pub const GUIDE: &[Section] = &[
         ],
     },
     Section {
+        title: "Updating the app",
+        parts: &[
+            Part::Text(
+                "When the app starts it asks GitHub whether a newer version has been released. If one has, an Update mark appears on the Settings button.",
+            ),
+            Part::Steps(&[
+                "Open Settings (⌘,) and look at Updates. It names the new version and shows what changed.",
+                "Press \"Download\". Your browser downloads a disk image.",
+                "Open the disk image and drag the app to Applications, replacing the old one.",
+                "Quit the app and start it again.",
+            ]),
+            Part::Text(
+                "\"Check for updates\" looks again at any time, and you can turn off the check at start. The check sends nothing about you or your repositories: it only reads the public list of releases.",
+            ),
+        ],
+    },
+    Section {
         title: "If something goes wrong",
         parts: &[Part::Points(&[
             "\"Not signed in\" in Reviews: open Settings (⌘,) and follow the Accounts steps.",

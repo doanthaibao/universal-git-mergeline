@@ -6,6 +6,7 @@ mod gitlab;
 mod http;
 pub mod setup;
 mod token;
+pub mod updates;
 
 use std::fmt;
 

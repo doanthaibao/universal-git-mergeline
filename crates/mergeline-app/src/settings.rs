@@ -8,7 +8,7 @@ use mergeline_forge::setup::{self, ToolStatus};
 
 use crate::platform::{self, Theme};
 use crate::review_state::ReviewState;
-use crate::state::AppState;
+use crate::state::{AppState, UpdateStatus};
 
 /// Every shortcut: where it applies, the keys, and what it does.
 pub const SHORTCUTS: &[(&str, &str, &str)] = &[
@@ -76,6 +76,8 @@ pub fn SettingsDialog() -> Element {
         return rsx! {};
     }
     let theme = *state.theme.read();
+    let update = state.update.read().clone();
+    let current = env!("CARGO_PKG_VERSION");
     let checking = *reviews.loading.read();
     // Looks again for the tools, then asks each forge who is signed in.
     let mut recheck = move || {
@@ -139,6 +141,66 @@ pub fn SettingsDialog() -> Element {
                                     td { "{what}" }
                                 }
                             }
+                        }
+                    }
+                }
+
+                section { class: "settings-section", "data-testid": "updates",
+                    h3 { "Updates" }
+                    p { class: "account", "data-testid": "update-status",
+                        match &update {
+                            UpdateStatus::NotChecked => format!("You have version {current}."),
+                            UpdateStatus::Checking => "Checking for a newer version…".to_string(),
+                            UpdateStatus::UpToDate => format!("Version {current} is the latest."),
+                            UpdateStatus::Available(release) => {
+                                format!("Version {} is available. You have {current}.", release.version)
+                            }
+                            UpdateStatus::Failed(why) => format!("The check did not finish. {why}"),
+                        }
+                    }
+                    if let UpdateStatus::Available(release) = &update {
+                        if !release.notes.is_empty() {
+                            pre { class: "prose release-notes", "data-testid": "release-notes", "{release.notes}" }
+                        }
+                        div { class: "settings-row",
+                            if let Some(download) = release.download.clone() {
+                                button {
+                                    class: "action primary",
+                                    "data-testid": "download-update",
+                                    onclick: move |_| platform::open_url(&download),
+                                    "Download version {release.version}"
+                                }
+                            }
+                            button {
+                                class: "action",
+                                "data-testid": "release-page",
+                                onclick: {
+                                    let page = release.page.clone();
+                                    move |_| platform::open_url(&page)
+                                },
+                                "Release page on GitHub"
+                            }
+                        }
+                        p { class: "hint",
+                            "The download is a disk image. Open it, drag the app to Applications to replace this one, and start it again."
+                        }
+                    }
+                    div { class: "settings-row",
+                        button {
+                            class: "action",
+                            "data-testid": "check-update",
+                            disabled: update == UpdateStatus::Checking,
+                            onclick: move |_| async move { state.check_for_update().await },
+                            "Check for updates"
+                        }
+                        label { class: "check",
+                            input {
+                                r#type: "checkbox",
+                                "data-testid": "auto-update",
+                                checked: *state.check_updates.read(),
+                                onchange: move |e| state.set_check_updates(e.checked()),
+                            }
+                            "Check when the app starts"
                         }
                     }
                 }

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 use mergeline_core::diff::{DiffFile, Hunk};
 use mergeline_core::repo::{Branch, Commit, Status, StatusEntry};
+use mergeline_forge::updates::{Release, is_newer};
 use mergeline_git::{DiffSide, GitResult, Repo};
 use mergeline_view::rows::{self, DiffModel, Highlight};
 
@@ -65,6 +66,16 @@ pub struct Confirm {
     pub body: String,
     pub action_label: &'static str,
     pub pending: Pending,
+}
+
+/// What is known about a newer version of the app.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateStatus {
+    NotChecked,
+    Checking,
+    UpToDate,
+    Available(Release),
+    Failed(String),
 }
 
 /// What a hunk button does.
@@ -136,6 +147,8 @@ pub struct AppState {
     pub settings_open: Signal<bool>,
     pub guide_open: Signal<bool>,
     pub theme: Signal<platform::Theme>,
+    pub check_updates: Signal<bool>,
+    pub update: Signal<UpdateStatus>,
     pub branches: Signal<Vec<Branch>>,
     pub commits: Signal<Vec<Commit>>,
     /// Every commit has been loaded; there is no further page.
@@ -166,6 +179,8 @@ impl AppState {
             settings_open: Signal::new(false),
             guide_open: Signal::new(false),
             theme: Signal::new(platform::load_settings().theme),
+            check_updates: Signal::new(platform::load_settings().check_updates),
+            update: Signal::new(UpdateStatus::NotChecked),
             branches: Signal::new(Vec::new()),
             commits: Signal::new(Vec::new()),
             commits_complete: Signal::new(false),
@@ -194,10 +209,39 @@ impl AppState {
         }));
     }
 
+    fn save_settings(&self) {
+        platform::save_settings(platform::Settings {
+            theme: *self.theme.peek(),
+            check_updates: *self.check_updates.peek(),
+        });
+    }
+
+    /// Turns the check for updates at launch on or off.
+    pub fn set_check_updates(mut self, on: bool) {
+        self.check_updates.set(on);
+        self.save_settings();
+    }
+
+    /// Asks GitHub whether a newer version has been released.
+    pub async fn check_for_update(mut self) {
+        if *self.update.peek() == UpdateStatus::Checking {
+            return;
+        }
+        self.update.set(UpdateStatus::Checking);
+        let found = blocking(mergeline_forge::updates::latest_release).await;
+        self.update.set(match found {
+            Ok(release) if is_newer(&release.version, env!("CARGO_PKG_VERSION")) => {
+                UpdateStatus::Available(release)
+            }
+            Ok(_) => UpdateStatus::UpToDate,
+            Err(why) => UpdateStatus::Failed(why),
+        });
+    }
+
     /// Changes the theme now and remembers it for the next launch.
     pub fn set_theme(mut self, theme: platform::Theme) {
         self.theme.set(theme);
-        platform::save_settings(platform::Settings { theme });
+        self.save_settings();
         let script = match theme.attribute() {
             "" => "delete document.documentElement.dataset.theme;".to_string(),
             name => format!("document.documentElement.dataset.theme = '{name}';"),

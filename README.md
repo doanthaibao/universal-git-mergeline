@@ -53,6 +53,9 @@ cargo run --release -p mergeline-app -- ~/code/project
   version on GitLab (one per push), an earlier commit on GitHub.
 - Mark files of a request as viewed. A file whose diff changes afterwards
   shows as unviewed again. The marks are kept on this Mac only.
+- Checks for a newer version when it starts, shows what changed and
+  downloads it. Can be turned off in Settings.
+- A user guide in the app (Help, or ⌘/) and in [docs/GUIDE.md](docs/GUIDE.md).
 - Light and dark themes, following the system or chosen in Settings (⌘,),
   which also lists every shortcut.
 

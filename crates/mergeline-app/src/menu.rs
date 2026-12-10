@@ -12,6 +12,7 @@ pub const PROJECT_URL: &str = "https://github.com/doanthaibao/universal-git-merg
 /// The app's own menu items: id, title, and shortcut.
 pub const ITEMS: &[(&str, &str, Option<&str>)] = &[
     (",", "Settings…", Some("CmdOrCtrl+,")),
+    ("update", "Check for Updates…", None),
     ("o", "Open Repository…", Some("CmdOrCtrl+O")),
     ("close-repository", "Close Repository", None),
     ("1", "Changes", Some("CmdOrCtrl+1")),
@@ -47,6 +48,8 @@ pub fn build() -> Menu {
         true,
         &[
             &PredefinedMenuItem::about(Some(&format!("About {APP_NAME}")), None),
+            &separator(),
+            &item("update"),
             &separator(),
             &item(","),
             &separator(),

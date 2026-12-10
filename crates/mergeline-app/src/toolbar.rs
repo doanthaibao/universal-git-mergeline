@@ -4,7 +4,7 @@
 use dioxus::prelude::*;
 
 use crate::review_state::ReviewState;
-use crate::state::{AppState, RemoteOp, Tab};
+use crate::state::{AppState, RemoteOp, Tab, UpdateStatus};
 
 #[component]
 pub fn Toolbar() -> Element {
@@ -134,6 +134,9 @@ pub fn SettingsButton() -> Element {
             title: "Settings (⌘,)",
             onclick: move |_| state.settings_open.set(true),
             "Settings"
+            if matches!(*state.update.read(), UpdateStatus::Available(_)) {
+                span { class: "tag approved update-tag", "data-testid": "update-tag", "Update" }
+            }
         }
     }
 }

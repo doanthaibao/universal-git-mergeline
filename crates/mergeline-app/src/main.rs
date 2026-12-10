@@ -98,6 +98,10 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
     match event {
         "," | "shortcuts" => state.settings_open.set(true),
         "guide" | "/" => state.guide_open.set(true),
+        "update" => {
+            state.settings_open.set(true);
+            state.check_for_update().await;
+        }
         "project" => platform::open_url(menu::PROJECT_URL),
         "issue" => platform::open_url(&format!("{}/issues/new", menu::PROJECT_URL)),
         "escape" if *state.guide_open.peek() => state.guide_open.set(false),
@@ -148,6 +152,9 @@ fn App() -> Element {
     use_future(move || async move {
         if let Some(path) = startup_repo(&state) {
             state.open(path).await;
+        }
+        if *state.check_updates.peek() {
+            spawn(state.check_for_update());
         }
         if std::env::var_os("MERGELINE_E2E").is_some() {
             e2e::run(state).await;

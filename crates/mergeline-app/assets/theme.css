@@ -330,3 +330,6 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .guide-list { margin: 0 0 8px; padding-left: 22px; line-height: 1.55; }
 .guide-list li { margin-bottom: 4px; }
 .welcome-links { display: flex; gap: 4px; margin-left: -12px; }
+.release-notes { max-height: 180px; overflow-y: auto; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+.update-tag { margin: 0 0 0 6px; }
+.settings-row + .settings-row { margin-top: 10px; }

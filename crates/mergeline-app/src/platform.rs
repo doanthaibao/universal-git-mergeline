@@ -130,10 +130,26 @@ impl Theme {
 }
 
 /// What the user has chosen in Settings.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default)]
     pub theme: Theme,
+    /// Look for a newer version each time the app starts.
+    #[serde(default = "yes")]
+    pub check_updates: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            theme: Theme::default(),
+            check_updates: true,
+        }
+    }
 }
 
 /// The saved settings, or the defaults if none were saved or they are unreadable.
@@ -186,9 +202,17 @@ mod tests {
 
     #[test]
     fn settings_round_trip_and_tolerate_missing_or_unknown_fields() {
-        let dark = Settings { theme: Theme::Dark };
+        let dark = Settings {
+            theme: Theme::Dark,
+            check_updates: false,
+        };
         let text = serde_json::to_string(&dark).unwrap();
-        assert_eq!(text, r#"{"theme":"dark"}"#);
+        assert_eq!(text, r#"{"theme":"dark","check_updates":false}"#);
+        assert!(
+            serde_json::from_str::<Settings>(r#"{"theme":"dark"}"#)
+                .unwrap()
+                .check_updates
+        );
         assert_eq!(serde_json::from_str::<Settings>(&text).unwrap(), dark);
         assert_eq!(
             serde_json::from_str::<Settings>("{}").unwrap(),

@@ -88,6 +88,17 @@ In a request's Files, tick the box beside a file, or press v with the cursor in 
 
 If the file changes later, its mark clears by itself, so you know to look again. Marks are kept on this Mac only.
 
+## Updating the app
+
+When the app starts it asks GitHub whether a newer version has been released. If one has, an Update mark appears on the Settings button.
+
+1. Open Settings (⌘,) and look at Updates. It names the new version and shows what changed.
+2. Press "Download". Your browser downloads a disk image.
+3. Open the disk image and drag the app to Applications, replacing the old one.
+4. Quit the app and start it again.
+
+"Check for updates" looks again at any time, and you can turn off the check at start. The check sends nothing about you or your repositories: it only reads the public list of releases.
+
 ## If something goes wrong
 
 - "Not signed in" in Reviews: open Settings (⌘,) and follow the Accounts steps.
