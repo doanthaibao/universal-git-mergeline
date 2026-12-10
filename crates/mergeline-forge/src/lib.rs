@@ -4,6 +4,7 @@
 mod github;
 mod gitlab;
 mod http;
+pub mod setup;
 mod token;
 
 use std::fmt;

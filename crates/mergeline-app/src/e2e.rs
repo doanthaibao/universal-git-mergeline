@@ -492,6 +492,50 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     report("Settings switches between dark, light and system themes and saves the choice");
+
+    click("[data-testid=open-settings]").await?;
+    let account =
+        |kind: &str| format!("[data-testid=account-row][data-kind={kind}][data-state=signed-in]");
+    wait_for(
+        "GitHub shown as signed in",
+        &text_has(&account("GitHub"), "Signed in as me"),
+    )
+    .await?;
+    wait_for(
+        "GitLab shown as signed in",
+        &text_has(&account("GitLab"), "Signed in as me"),
+    )
+    .await?;
+    click("[data-testid=settings-close]").await?;
+    report("Settings shows each forge account and who is signed in");
+
+    js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', metaKey: true })); return true;").await?;
+    wait_for(
+        "the guide to open with Cmd+slash",
+        &exists("[data-testid=guide]"),
+    )
+    .await?;
+    wait_for(
+        "its sections",
+        "document.querySelectorAll('[data-testid=guide] section').length >= 8",
+    )
+    .await?;
+    wait_for(
+        "the account setup steps",
+        &text_has("[data-testid=guide]", "Install gh with Homebrew"),
+    )
+    .await?;
+    js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;")
+        .await?;
+    wait_for(
+        "Escape to close the guide",
+        &format!("!{}", exists("[data-testid=guide]")),
+    )
+    .await?;
+    click("[data-testid=open-guide]").await?;
+    wait_for("the Help button to open it", &exists("[data-testid=guide]")).await?;
+    click("[data-testid=guide-close]").await?;
+    report("the user guide opens from the Help button and Cmd+slash");
     Ok(())
 }
 
@@ -902,6 +946,32 @@ pub async fn probe_reviews() {
             "{}",
             serde_json::to_string_pretty(&value).unwrap_or_default()
         ),
+        Err(why) => println!("probe failed: {why}"),
+    }
+    std::process::exit(0);
+}
+
+/// Opens Settings and prints each account row's state and the button it
+/// offers. Run with `MERGELINE_PROBE=accounts`; changes nothing.
+pub async fn probe_accounts() {
+    let shown = async {
+        click("[data-testid=open-settings]").await?;
+        wait_for(
+            "every account to be checked",
+            "[...document.querySelectorAll('[data-testid=account-row]')].length === 2 \
+             && [...document.querySelectorAll('[data-testid=account-row]')].every((row) => row.dataset.state !== 'unknown')",
+        )
+        .await?;
+        js("return [...document.querySelectorAll('[data-testid=account-row]')].map((row) => \
+            `${row.dataset.kind}: ${row.dataset.state} | ${row.querySelector('button')?.textContent.trim() ?? 'no button'}`);")
+        .await
+    }
+    .await;
+    match shown {
+        Ok(Value::Array(rows)) => rows
+            .iter()
+            .for_each(|row| println!("{}", row.as_str().unwrap_or_default())),
+        Ok(other) => println!("{other}"),
         Err(why) => println!("probe failed: {why}"),
     }
     std::process::exit(0);

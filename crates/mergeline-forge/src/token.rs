@@ -1,7 +1,6 @@
 //! Finds the token a forge's own command-line tool already holds, so signing
 //! in once with `gh` or `glab` is enough.
 
-use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
 use mergeline_core::review::ForgeKind;
@@ -32,7 +31,7 @@ pub(crate) fn find(account: &Account) -> Option<String> {
 
 /// Runs `tool` and returns its output, or `None` if it is missing or fails.
 fn run(tool: &str, arguments: &[&str]) -> Option<String> {
-    let output = Command::new(locate(tool))
+    let output = Command::new(crate::setup::find_tool(tool)?)
         .args(arguments)
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -42,14 +41,4 @@ fn run(tool: &str, arguments: &[&str]) -> Option<String> {
         .status
         .success()
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
-}
-
-/// Where `tool` lives. An app started from the Finder gets a short `PATH`
-/// without Homebrew's folders, so those are checked as well.
-fn locate(tool: &str) -> PathBuf {
-    ["/opt/homebrew/bin", "/usr/local/bin"]
-        .iter()
-        .map(|folder| PathBuf::from(folder).join(tool))
-        .find(|path| path.is_file())
-        .unwrap_or_else(|| PathBuf::from(tool))
 }

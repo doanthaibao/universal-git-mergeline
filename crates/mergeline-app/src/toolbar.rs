@@ -117,6 +117,7 @@ pub fn Toolbar() -> Element {
                 }
             }
             SettingsButton {}
+            GuideButton {}
         }
         NoticeBar {}
     }
@@ -133,6 +134,21 @@ pub fn SettingsButton() -> Element {
             title: "Settings (⌘,)",
             onclick: move |_| state.settings_open.set(true),
             "Settings"
+        }
+    }
+}
+
+/// Opens the user guide.
+#[component]
+pub fn GuideButton() -> Element {
+    let mut state = use_context::<AppState>();
+    rsx! {
+        button {
+            class: "action quiet",
+            "data-testid": "open-guide",
+            title: "User guide (⌘/)",
+            onclick: move |_| state.guide_open.set(true),
+            "Help"
         }
     }
 }

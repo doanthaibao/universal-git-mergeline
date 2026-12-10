@@ -317,3 +317,16 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .file-jump { flex: 1; min-width: 0; padding: 4px 6px; border: 0; border-radius: 6px; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
 .file-jump:hover { background: var(--paper); }
 .file-jump.seen { color: var(--ink-faint); }
+
+.account-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.account-row:last-of-type { margin-bottom: 10px; }
+.account-text { flex: 1; min-width: 0; }
+
+/* User guide */
+.guide { outline: none; }
+.guide-contents { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; }
+.guide-contents a { color: var(--accent); }
+.guide-text { margin: 0 0 8px; color: var(--ink); line-height: 1.55; }
+.guide-list { margin: 0 0 8px; padding-left: 22px; line-height: 1.55; }
+.guide-list li { margin-bottom: 4px; }
+.welcome-links { display: flex; gap: 4px; margin-left: -12px; }

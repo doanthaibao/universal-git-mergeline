@@ -81,6 +81,23 @@ pub fn open_url(url: &str) {
         .spawn();
 }
 
+/// Runs a shell script in a new Terminal window, for steps that ask the user
+/// questions. A `.command` file opens in Terminal by itself, so the app needs
+/// no permission to control another program.
+pub fn run_in_terminal(name: &str, script: &str) -> std::io::Result<()> {
+    let path = std::env::temp_dir().join(format!("mergeline-{name}.command"));
+    std::fs::write(&path, script)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))?;
+    }
+    std::process::Command::new("open")
+        .arg(&path)
+        .spawn()
+        .map(drop)
+}
+
 /// Which colours the app uses.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]

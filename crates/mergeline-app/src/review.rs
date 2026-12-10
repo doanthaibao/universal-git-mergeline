@@ -100,6 +100,7 @@ pub fn ReviewScreen() -> Element {
                 if loading { "Loading…" } else { "Refresh" }
             }
             crate::toolbar::SettingsButton {}
+            crate::toolbar::GuideButton {}
         }
         ReviewNotice {}
         div { class: "reviews",

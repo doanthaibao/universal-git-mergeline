@@ -3,6 +3,9 @@
 
 use dioxus::prelude::*;
 
+use mergeline_core::review::ForgeKind;
+use mergeline_forge::setup::{self, ToolStatus};
+
 use crate::platform::{self, Theme};
 use crate::review_state::ReviewState;
 use crate::state::AppState;
@@ -19,6 +22,7 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("Anywhere", "⌘3", "Reviews"),
     ("Anywhere", "⌘B", "Branch menu"),
     ("Anywhere", "⌘,", "Settings"),
+    ("Anywhere", "⌘/", "User guide"),
     ("Anywhere", "Esc", "Close a dialog or menu; leave Reviews"),
     ("File list", "↑  ↓", "Select a file"),
     ("File list", "Enter", "Stage or unstage the file"),
@@ -56,12 +60,28 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
 pub fn SettingsDialog() -> Element {
     let mut state = use_context::<AppState>();
     let reviews = use_context::<ReviewState>();
-    if !*state.settings_open.read() {
+    let mut tools = use_signal(find_tools);
+    let open = *state.settings_open.read();
+    // Each time the dialog opens: the user may have installed a tool or
+    // signed in since it was last shown.
+    use_effect(use_reactive!(|open| {
+        if open {
+            tools.set(find_tools());
+            if reviews.accounts.peek().is_empty() {
+                spawn(reviews.refresh());
+            }
+        }
+    }));
+    if !open {
         return rsx! {};
     }
     let theme = *state.theme.read();
-    let accounts = reviews.accounts.read().clone();
     let checking = *reviews.loading.read();
+    // Looks again for the tools, then asks each forge who is signed in.
+    let mut recheck = move || {
+        tools.set(find_tools());
+        spawn(reviews.refresh());
+    };
 
     rsx! {
         div { class: "backdrop", onclick: move |_| state.settings_open.set(false),
@@ -94,27 +114,16 @@ pub fn SettingsDialog() -> Element {
                 section { class: "settings-section",
                     h3 { "Accounts" }
                     p { class: "hint",
-                        "The app uses the sign-in that gh and glab hold. Sign in or out with those tools, then check again."
+                        "The app signs in through each forge's own command-line tool, so your password never passes through it."
                     }
-                    if accounts.is_empty() {
-                        p { class: "account", "Not checked yet." }
-                    }
-                    for status in accounts {
-                        p {
-                            key: "{status.account.host}",
-                            class: if status.outcome.is_err() { "account error" } else { "account" },
-                            b { "{status.account.kind.name()}" }
-                            match &status.outcome {
-                                Ok((viewer, _)) => format!(" · signed in as {viewer}"),
-                                Err(problem) => format!(" · {problem}"),
-                            }
-                        }
+                    for tool in tools.read().iter().cloned() {
+                        AccountRow { key: "{tool.kind.name()}", tool, on_changed: move |_| recheck() }
                     }
                     button {
                         class: "action",
                         "data-testid": "check-accounts",
                         disabled: checking,
-                        onclick: move |_| async move { reviews.refresh().await },
+                        onclick: move |_| recheck(),
                         if checking { "Checking…" } else { "Check accounts" }
                     }
                 }
@@ -150,5 +159,180 @@ pub fn SettingsDialog() -> Element {
                 }
             }
         }
+    }
+}
+
+fn find_tools() -> Vec<ToolStatus> {
+    vec![
+        setup::tool_status(ForgeKind::GitHub),
+        setup::tool_status(ForgeKind::GitLab),
+    ]
+}
+
+/// How far along one forge's setup is, in the order the user goes through it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Step {
+    /// The forge's tool is not installed; Homebrew is there to install it.
+    InstallWithHomebrew,
+    /// Neither the tool nor Homebrew is installed.
+    InstallByHand,
+    /// The tool is installed but holds no sign-in, or the forge refused it.
+    SignIn(String),
+    /// The forge has not been asked yet.
+    Unknown,
+    SignedIn(String),
+}
+
+fn step(tool: &ToolStatus, outcome: Option<&Result<(String, usize), String>>) -> Step {
+    match (&tool.tool, &tool.homebrew, outcome) {
+        // A token from the environment works without the tool.
+        (_, _, Some(Ok((viewer, _)))) => Step::SignedIn(viewer.clone()),
+        (None, Some(_), _) => Step::InstallWithHomebrew,
+        (None, None, _) => Step::InstallByHand,
+        (Some(_), _, Some(Err(problem))) => Step::SignIn(problem.clone()),
+        (Some(_), _, None) => Step::Unknown,
+    }
+}
+
+/// One forge in Settings: where its setup stands and the button for the next step.
+#[component]
+fn AccountRow(tool: ToolStatus, on_changed: EventHandler<()>) -> Element {
+    let reviews = use_context::<ReviewState>();
+    let mut installing = use_signal(|| false);
+    let mut problem = use_signal(|| None::<String>);
+    let kind = tool.kind;
+    let name = setup::tool_name(kind);
+    let host = match kind {
+        ForgeKind::GitHub => "github.com",
+        ForgeKind::GitLab => "gitlab.com",
+    };
+    let outcome = reviews
+        .accounts
+        .read()
+        .iter()
+        .find(|status| status.account.kind == kind)
+        .map(|status| status.outcome.clone());
+    let step = step(&tool, outcome.as_ref());
+    let state_name = match &step {
+        Step::InstallWithHomebrew | Step::InstallByHand => "not-installed",
+        Step::SignIn(_) => "signed-out",
+        Step::Unknown => "unknown",
+        Step::SignedIn(_) => "signed-in",
+    };
+
+    rsx! {
+        div { class: "account-row", "data-testid": "account-row", "data-kind": "{kind.name()}", "data-state": state_name,
+            div { class: "account-text",
+                b { "{kind.name()}" }
+                match &step {
+                    Step::SignedIn(viewer) => rsx! {
+                        span { class: "approved-text", " Signed in as {viewer}" }
+                    },
+                    Step::Unknown => rsx! {
+                        span { " Checking…" }
+                    },
+                    Step::SignIn(_) => rsx! {
+                        span { " The {name} tool is installed, but not signed in." }
+                    },
+                    Step::InstallWithHomebrew | Step::InstallByHand => rsx! {
+                        span { " The {name} tool is not installed." }
+                    },
+                }
+                if let Some(text) = problem.read().as_ref() {
+                    p { class: "account error", "{text}" }
+                }
+            }
+            match step {
+                Step::InstallWithHomebrew => rsx! {
+                    button {
+                        class: "action",
+                        "data-testid": "install-tool",
+                        disabled: installing(),
+                        onclick: move |_| async move {
+                            installing.set(true);
+                            problem.set(None);
+                            let result = tokio::task::spawn_blocking(move || setup::install_with_homebrew(kind)).await;
+                            installing.set(false);
+                            match result {
+                                Ok(Ok(())) => on_changed.call(()),
+                                Ok(Err(why)) => problem.set(Some(why)),
+                                Err(_) => problem.set(Some("The installation stopped unexpectedly.".to_string())),
+                            }
+                        },
+                        if installing() { "Installing {name}…" } else { "Install {name} with Homebrew" }
+                    }
+                },
+                Step::InstallByHand => rsx! {
+                    button {
+                        class: "action",
+                        "data-testid": "install-page",
+                        onclick: move |_| platform::open_url(setup::install_page(kind)),
+                        "How to install {name}"
+                    }
+                },
+                Step::SignIn(_) => rsx! {
+                    button {
+                        class: "action",
+                        "data-testid": "sign-in",
+                        onclick: {
+                            let path = tool.tool.clone();
+                            move |_| {
+                                let Some(path) = path.as_ref() else { return };
+                                let script = setup::sign_in_script(kind, path, host);
+                                match platform::run_in_terminal(&format!("sign-in-{name}"), &script) {
+                                    Ok(()) => problem.set(Some(
+                                        "Finish signing in in the Terminal window, then press Check accounts."
+                                            .to_string(),
+                                    )),
+                                    Err(err) => problem.set(Some(format!("Terminal could not be opened: {err}."))),
+                                }
+                            }
+                        },
+                        "Sign in…"
+                    }
+                },
+                Step::Unknown | Step::SignedIn(_) => rsx! {},
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn the_next_step_follows_what_is_installed_and_signed_in() {
+        let tool = |tool: bool, brew: bool| ToolStatus {
+            kind: ForgeKind::GitHub,
+            tool: tool.then(|| PathBuf::from("/bin/gh")),
+            homebrew: brew.then(|| PathBuf::from("/bin/brew")),
+        };
+        let signed_in = Ok(("ada".to_string(), 3));
+        let refused = Err("Not signed in".to_string());
+        assert_eq!(step(&tool(false, true), None), Step::InstallWithHomebrew);
+        assert_eq!(
+            step(&tool(false, true), Some(&refused)),
+            Step::InstallWithHomebrew
+        );
+        assert_eq!(
+            step(&tool(false, false), Some(&refused)),
+            Step::InstallByHand
+        );
+        assert_eq!(step(&tool(true, false), None), Step::Unknown);
+        assert_eq!(
+            step(&tool(true, true), Some(&refused)),
+            Step::SignIn("Not signed in".to_string())
+        );
+        assert_eq!(
+            step(&tool(true, true), Some(&signed_in)),
+            Step::SignedIn("ada".to_string())
+        );
+        assert_eq!(
+            step(&tool(false, false), Some(&signed_in)),
+            Step::SignedIn("ada".to_string()),
+            "a token from the environment needs no tool"
+        );
     }
 }

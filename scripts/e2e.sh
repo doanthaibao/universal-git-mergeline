@@ -50,3 +50,23 @@ MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" \
   MERGELINE_GITHUB_API="http://127.0.0.1:$port/gh" GITHUB_TOKEN=mock-token \
   MERGELINE_GITLAB_API="http://127.0.0.1:$port/gl" GITLAB_TOKEN=mock-token \
   "$MERGELINE_BIN" "$repo"
+
+# A Mac with neither forge tool nor Homebrew, then one with Homebrew only:
+# Settings must offer the right next step for each.
+bare="$work/bare"
+mkdir -p "$bare" "$work/brew-only"
+printf '#!/bin/sh\nexit 0\n' > "$work/brew-only/brew"
+chmod +x "$work/brew-only/brew"
+check_setup() {
+  local dirs="$1" expected="$2" shown
+  shown="$(env -u GITHUB_TOKEN -u GH_TOKEN -u GITLAB_TOKEN MERGELINE_PROBE=accounts \
+    MERGELINE_TOOL_DIRS="$dirs" MERGELINE_CONFIG_DIR="$work/config-setup" "$MERGELINE_BIN" "$repo")"
+  if [[ "$shown" != "$expected" ]]; then
+    printf 'FAILED - account setup with tools in %s showed:\n%s\nexpected:\n%s\n' "$dirs" "$shown" "$expected"
+    exit 1
+  fi
+}
+check_setup "$bare" $'GitHub: not-installed | How to install gh\nGitLab: not-installed | How to install glab'
+check_setup "$work/brew-only" $'GitHub: not-installed | Install gh with Homebrew\nGitLab: not-installed | Install glab with Homebrew'
+echo "ok - Settings offers to install each forge tool, with Homebrew when it is there"
+

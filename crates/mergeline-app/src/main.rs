@@ -6,7 +6,9 @@ mod changes;
 mod dialog;
 mod diff_view;
 mod e2e;
+mod guide;
 mod history;
+mod menu;
 mod platform;
 mod review;
 mod review_state;
@@ -23,11 +25,12 @@ use dioxus::prelude::*;
 use crate::branches::BranchMenu;
 use crate::changes::ChangesTab;
 use crate::dialog::ConfirmDialog;
+use crate::guide::GuideDialog;
 use crate::history::HistoryTab;
 use crate::review::ReviewScreen;
 use crate::review_state::ReviewState;
 use crate::settings::SettingsDialog;
-use crate::state::{AppState, Tab};
+use crate::state::{AppState, RemoteOp, Tab};
 use crate::toolbar::Toolbar;
 use crate::welcome::Welcome;
 
@@ -56,6 +59,7 @@ fn main() {
         .with_min_inner_size(LogicalSize::new(820.0, 520.0));
     let config = Config::new()
         .with_window(window)
+        .with_menu(menu::build())
         .with_background_color((0xf6, 0xf1, 0xe7, 0xff))
         .with_custom_head(head(platform::load_settings().theme));
     dioxus::LaunchBuilder::desktop()
@@ -80,7 +84,7 @@ const WINDOW_EVENTS: &str = r#"
     window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape') {
             dioxus.send('escape');
-        } else if ((e.metaKey || e.ctrlKey) && ['o', 'r', 'b', '1', '2', '3', ','].includes(e.key.toLowerCase())) {
+        } else if ((e.metaKey || e.ctrlKey) && ['o', 'r', 'b', '1', '2', '3', ',', '/'].includes(e.key.toLowerCase())) {
             e.preventDefault();
             dioxus.send(e.key.toLowerCase());
         }
@@ -92,7 +96,11 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
     let open = state.repo.peek().is_some();
     let reviewing = *reviews.open.peek();
     match event {
-        "," => state.settings_open.set(true),
+        "," | "shortcuts" => state.settings_open.set(true),
+        "guide" | "/" => state.guide_open.set(true),
+        "project" => platform::open_url(menu::PROJECT_URL),
+        "issue" => platform::open_url(&format!("{}/issues/new", menu::PROJECT_URL)),
+        "escape" if *state.guide_open.peek() => state.guide_open.set(false),
         "escape" if *state.settings_open.peek() => state.settings_open.set(false),
         "3" => reviews.show(),
         "r" if reviewing => reviews.refresh().await,
@@ -107,6 +115,13 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
         _ if !open => {}
         "focus" | "r" => state.refresh().await,
         "b" if !reviewing => state.open_branch_menu().await,
+        "close-repository" => {
+            reviews.hide();
+            state.close();
+        }
+        "fetch" => state.remote(RemoteOp::Fetch).await,
+        "pull" => state.remote(RemoteOp::Pull).await,
+        "push" => state.remote(RemoteOp::Push).await,
         "1" | "2" => {
             reviews.hide();
             let tab = if event == "1" {
@@ -137,8 +152,10 @@ fn App() -> Element {
         if std::env::var_os("MERGELINE_E2E").is_some() {
             e2e::run(state).await;
         }
-        if std::env::var("MERGELINE_PROBE").as_deref() == Ok("reviews") {
-            e2e::probe_reviews().await;
+        match std::env::var("MERGELINE_PROBE").as_deref() {
+            Ok("reviews") => e2e::probe_reviews().await,
+            Ok("accounts") => e2e::probe_accounts().await,
+            _ => {}
         }
     });
     use_future(move || async move {
@@ -146,6 +163,12 @@ fn App() -> Element {
         while let Ok(event) = events.recv::<String>().await {
             handle_window_event(state, reviews, &event).await;
         }
+    });
+
+    // The menu bar sends the id of the item that was chosen.
+    dioxus::desktop::use_muda_event_handler(move |event| {
+        let id = event.id().0.clone();
+        spawn(async move { handle_window_event(state, reviews, &id).await });
     });
 
     let open = state.repo.read().is_some();
@@ -168,6 +191,7 @@ fn App() -> Element {
             }
             ConfirmDialog {}
             SettingsDialog {}
+            GuideDialog {}
         }
     }
 }
