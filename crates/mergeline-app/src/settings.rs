@@ -23,6 +23,12 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("Anywhere", "⌘1  ⌘2", "Changes and History"),
     ("Anywhere", "⌘3", "Reviews"),
     ("Anywhere", "⌘B", "Branch menu"),
+    ("Anywhere", "⇧⌘E", "Open the repository in your editor"),
+    (
+        "Anywhere",
+        "⇧⌘T",
+        "Open the repository in your terminal app",
+    ),
     ("Anywhere", "⌘,", "Settings"),
     ("Anywhere", "⌘/", "User guide"),
     ("Anywhere", "Esc", "Close a dialog or menu; leave Reviews"),
@@ -135,10 +141,6 @@ impl Section {
             Section::Notifications => {
                 "Planned: a notification when a new request names you as reviewer."
             }
-            Section::Editor => {
-                "Planned: choose your editor and open repositories, files and diff lines in it."
-            }
-            Section::Terminal => "Planned: choose your terminal app and open the repository in it.",
             _ => "",
         }
     }
@@ -347,6 +349,28 @@ pub fn SettingsScreen() -> Element {
                     Section::Git => rsx! {
                         GitSection {}
                     },
+                    Section::Editor => rsx! {
+                        AppChoice {
+                            label: "Open files and repositories in",
+                            testid: "editor-choice",
+                            apps: platform::EDITORS,
+                            chosen: prefs.editor,
+                            on_choose: move |choice| state.set_prefs(Prefs { editor: choice, ..prefs }),
+                        }
+                        p { class: "hint",
+                            "Used by Editor in the toolbar (⇧⌘E), which opens the repository, and by \"Open in editor\" above a file's diff."
+                        }
+                    },
+                    Section::Terminal => rsx! {
+                        AppChoice {
+                            label: "Open repositories in",
+                            testid: "terminal-choice",
+                            apps: platform::TERMINALS,
+                            chosen: prefs.terminal,
+                            on_choose: move |choice| state.set_prefs(Prefs { terminal: choice, ..prefs }),
+                        }
+                        p { class: "hint", "Used by Terminal in the toolbar (⇧⌘T), which opens a window in the repository's folder." }
+                    },
                     Section::Keyboard => rsx! {
                         input {
                             class: "menu-filter keys-filter",
@@ -476,9 +500,44 @@ pub fn SettingsScreen() -> Element {
                             "Show in Finder"
                         }
                     },
-                    Section::Notifications | Section::Editor | Section::Terminal => rsx! {
+                    Section::Notifications => rsx! {
                         p { class: "hint", "data-testid": "not-ready", "{section.planned()}" }
                     },
+                }
+            }
+        }
+    }
+}
+
+/// A menu of apps: "the first one installed", then each app, with those
+/// that are not installed greyed out.
+#[component]
+fn AppChoice(
+    label: &'static str,
+    testid: &'static str,
+    apps: &'static [&'static str],
+    chosen: u8,
+    on_choose: EventHandler<u8>,
+) -> Element {
+    let automatic = platform::chosen_app(apps, 0).map_or_else(
+        || "none is installed".to_string(),
+        |name| format!("now {name}"),
+    );
+    rsx! {
+        label { class: "settings-row",
+            "{label}"
+            select {
+                "data-testid": testid,
+                onchange: move |e| on_choose.call(e.value().parse().unwrap_or(0)),
+                option { value: "0", selected: chosen == 0, "The first one installed ({automatic})" }
+                for (index, name) in apps.iter().copied().enumerate() {
+                    option {
+                        key: "{name}",
+                        value: "{index + 1}",
+                        selected: usize::from(chosen) == index + 1,
+                        disabled: !platform::app_installed(name),
+                        if platform::app_installed(name) { "{name}" } else { "{name} (not installed)" }
+                    }
                 }
             }
         }

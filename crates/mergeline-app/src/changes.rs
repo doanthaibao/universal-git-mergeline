@@ -316,6 +316,16 @@ fn DiffPane() -> Element {
         section { class: "diff-pane", aria_label: "Diff of {selected.path}",
             header { class: "pane-head",
                 h2 { "{selected.path}" }
+                button {
+                    class: "mini",
+                    "data-testid": "open-file",
+                    title: "Open this file in your editor",
+                    onclick: {
+                        let path = selected.path.clone();
+                        move |_| state.open_in_editor(Some(path.clone()))
+                    },
+                    "Open in editor"
+                }
                 span { class: "tag", "{side_label}" }
                 if let Some(diff) = &diff {
                     span { class: "plus", "+{diff.model.added}" }

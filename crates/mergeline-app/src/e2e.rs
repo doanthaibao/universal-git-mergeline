@@ -658,7 +658,19 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         !git_config().contains("rebase = true")
     })
     .await?;
+    click("[data-testid=settings-nav-editor]").await?;
+    choose("[data-testid=editor-choice]", "3").await?;
+    wait_until("the editor choice saved", || {
+        saved().contains("\"editor\": 3")
+    })
+    .await?;
     click("[data-testid=settings-nav-terminal]").await?;
+    choose("[data-testid=terminal-choice]", "2").await?;
+    wait_until("the terminal choice saved", || {
+        saved().contains("\"terminal\": 2")
+    })
+    .await?;
+    click("[data-testid=settings-nav-notifications]").await?;
     wait_for(
         "an unbuilt section to say what is planned",
         &text_has("[data-testid=not-ready]", "Planned:"),
@@ -673,6 +685,35 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     report(
         "Settings is a page with a left panel of eleven sections, moved through by click or arrow keys",
     );
+
+    let opened = || {
+        std::env::var_os("MERGELINE_OPEN_LOG")
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default()
+    };
+    click("[data-testid=open-editor]").await?;
+    wait_until("the repository sent to the chosen editor", || {
+        opened()
+            .lines()
+            .any(|l| l.starts_with("Zed\t") && l.ends_with("/repo"))
+    })
+    .await?;
+    click("[data-testid=open-terminal]").await?;
+    wait_until("the repository sent to the chosen terminal", || {
+        opened()
+            .lines()
+            .any(|l| l.starts_with("iTerm\t") && l.ends_with("/repo"))
+    })
+    .await?;
+    click("[data-testid=change-row]").await?;
+    click("[data-testid=open-file]").await?;
+    wait_until("the selected file sent to the editor", || {
+        opened()
+            .lines()
+            .any(|l| l.starts_with("Zed\t") && l.contains("/repo/"))
+    })
+    .await?;
+    report("Editor and Terminal open the repository, and a file opens in the chosen editor");
 
     js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', metaKey: true })); return true;").await?;
     wait_for(

@@ -244,6 +244,39 @@ impl AppState {
         }
     }
 
+    /// Opens the repository, or one file of it, in the chosen editor.
+    pub fn open_in_editor(mut self, file: Option<String>) {
+        let Some(repo) = self.current_repo() else {
+            return;
+        };
+        let Some(app) = platform::chosen_app(platform::EDITORS, self.prefs.peek().editor) else {
+            return self.fail(
+                "No editor was found. Install one, or choose it in Settings > External editor.",
+            );
+        };
+        let path = match file {
+            Some(file) => repo.root().join(file),
+            None => repo.root().to_path_buf(),
+        };
+        if let Err(why) = platform::open_in_app(app, &path) {
+            self.fail(why);
+        }
+    }
+
+    /// Opens the repository's folder in the chosen terminal app.
+    pub fn open_in_terminal(mut self) {
+        let Some(repo) = self.current_repo() else {
+            return;
+        };
+        let Some(app) = platform::chosen_app(platform::TERMINALS, self.prefs.peek().terminal)
+        else {
+            return self.fail("No terminal app was found.");
+        };
+        if let Err(why) = platform::open_in_app(app, repo.root()) {
+            self.fail(why);
+        }
+    }
+
     /// Opens Settings at one of its pages.
     pub fn open_settings(mut self, section: crate::settings::Section) {
         self.section.set(section);

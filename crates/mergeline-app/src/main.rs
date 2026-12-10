@@ -131,6 +131,8 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
             reviews.hide();
             state.close();
         }
+        "editor" => state.open_in_editor(None),
+        "terminal" => state.open_in_terminal(),
         "fetch" => state.remote(RemoteOp::Fetch).await,
         "pull" => state.remote(RemoteOp::Pull).await,
         "push" => state.remote(RemoteOp::Push).await,

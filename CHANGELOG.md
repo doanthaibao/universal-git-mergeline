@@ -8,8 +8,7 @@ update.
 
 - Settings is now a full page with a left panel of sections: General,
   Appearance, Notifications, Keyboard, Accounts, Git, Syntax, External
-  editor, Terminal, Updates and About. Three of them are marked "Soon" and
-  say what they will hold.
+  editor, Terminal, Updates and About. Notifications is marked "Soon".
 - General: choose what the app shows when it starts, and forget the recent
   repositories.
 - Appearance: size of the interface text, size of code in diffs, and
@@ -18,6 +17,10 @@ update.
   lines that differ only in spacing out of local diffs and History.
 - Git: shows the Git that was found, and edits your name, email, default
   branch name and how Pull combines changes, in Git's own configuration.
+- External editor: choose the editor, then open the repository (Editor in
+  the toolbar, ⇧⌘E) or the selected file ("Open in editor") in it.
+- Terminal: choose the terminal app; Terminal in the toolbar (⇧⌘T) opens it
+  in the repository's folder.
 - Keyboard: the shortcut list can be searched.
 - About: links to the guide and the project, and "Show in Finder" for the
   folder that holds the settings.

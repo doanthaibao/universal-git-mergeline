@@ -52,6 +52,7 @@ done
 MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" \
   MERGELINE_GITHUB_API="http://127.0.0.1:$port/gh" GITHUB_TOKEN=mock-token \
   MERGELINE_UPDATE_API="http://127.0.0.1:$port/gh" \
+  MERGELINE_OPEN_LOG="$work/opened.log" \
   MERGELINE_GITLAB_API="http://127.0.0.1:$port/gl" GITLAB_TOKEN=mock-token \
   "$MERGELINE_BIN" "$repo"
 

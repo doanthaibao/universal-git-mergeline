@@ -129,6 +129,70 @@ impl Theme {
     }
 }
 
+/// Editors the app can open files in, by the name macOS knows them by.
+pub const EDITORS: &[&str] = &[
+    "Visual Studio Code",
+    "Cursor",
+    "Zed",
+    "Sublime Text",
+    "Xcode",
+];
+/// Terminal apps the app can open a repository in.
+pub const TERMINALS: &[&str] = &["Terminal", "iTerm", "Warp", "Ghostty"];
+
+/// Whether an app of this name is installed. With `MERGELINE_OPEN_LOG` set
+/// (tests), every app counts as installed.
+pub fn app_installed(name: &str) -> bool {
+    if std::env::var_os("MERGELINE_OPEN_LOG").is_some() {
+        return true;
+    }
+    let home = dirs::home_dir().unwrap_or_default();
+    [
+        PathBuf::from("/Applications"),
+        PathBuf::from("/System/Applications"),
+        PathBuf::from("/System/Applications/Utilities"),
+        home.join("Applications"),
+    ]
+    .iter()
+    .any(|folder| folder.join(format!("{name}.app")).exists())
+}
+
+/// The app to use from `apps`: the chosen one if it is installed, otherwise
+/// the first that is.
+pub fn chosen_app(apps: &'static [&'static str], choice: u8) -> Option<&'static str> {
+    let picked = usize::from(choice)
+        .checked_sub(1)
+        .and_then(|index| apps.get(index).copied());
+    picked
+        .filter(|name| app_installed(name))
+        .or_else(|| apps.iter().copied().find(|name| app_installed(name)))
+}
+
+/// Opens `path` in the app called `app`. With `MERGELINE_OPEN_LOG` set, the
+/// request is written to that file and nothing is opened.
+pub fn open_in_app(app: &str, path: &std::path::Path) -> Result<(), String> {
+    if let Some(log) = std::env::var_os("MERGELINE_OPEN_LOG") {
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+            .map_err(|err| err.to_string())?;
+        return writeln!(file, "{app}\t{}", path.display()).map_err(|err| err.to_string());
+    }
+    let status = std::process::Command::new("open")
+        .arg("-a")
+        .arg(app)
+        .arg(path)
+        .status()
+        .map_err(|err| format!("{app} could not be started: {err}."))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("{app} did not open {}.", path.display()))
+    }
+}
+
 /// How text and code are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -145,6 +209,11 @@ pub struct Prefs {
     pub tab_width: u8,
     /// Leave lines that differ only in spacing out of local diffs.
     pub hide_whitespace: bool,
+    /// The editor to open files in: a position in [`EDITORS`] counted from
+    /// one, or zero for the first one installed.
+    pub editor: u8,
+    /// The terminal app, chosen the same way from [`TERMINALS`].
+    pub terminal: u8,
 }
 
 impl Default for Prefs {
@@ -156,6 +225,8 @@ impl Default for Prefs {
             highlight: true,
             tab_width: 4,
             hide_whitespace: false,
+            editor: 0,
+            terminal: 0,
         }
     }
 }
@@ -181,6 +252,16 @@ impl Prefs {
             text_size: pick(self.text_size, &Self::TEXT_SIZES, default.text_size),
             code_size: pick(self.code_size, &Self::CODE_SIZES, default.code_size),
             tab_width: pick(self.tab_width, &Self::TAB_WIDTHS, default.tab_width),
+            editor: if usize::from(self.editor) > EDITORS.len() {
+                0
+            } else {
+                self.editor
+            },
+            terminal: if usize::from(self.terminal) > TERMINALS.len() {
+                0
+            } else {
+                self.terminal
+            },
             ..self
         }
     }

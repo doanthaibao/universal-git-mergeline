@@ -20,6 +20,8 @@ pub const ITEMS: &[(&str, &str, Option<&str>)] = &[
     ("3", "Reviews", Some("CmdOrCtrl+3")),
     ("r", "Refresh", Some("CmdOrCtrl+R")),
     ("b", "Branches…", Some("CmdOrCtrl+B")),
+    ("editor", "Open in Editor", Some("CmdOrCtrl+Shift+E")),
+    ("terminal", "Open in Terminal", Some("CmdOrCtrl+Shift+T")),
     ("fetch", "Fetch", None),
     ("pull", "Pull", None),
     ("push", "Push", None),
@@ -103,6 +105,9 @@ pub fn build() -> Menu {
         true,
         &[
             &item("b"),
+            &separator(),
+            &item("editor"),
+            &item("terminal"),
             &separator(),
             &item("fetch"),
             &item("pull"),

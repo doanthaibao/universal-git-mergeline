@@ -72,6 +72,20 @@ pub fn Toolbar() -> Element {
             }
             button {
                 class: "action quiet",
+                "data-testid": "open-editor",
+                title: "Open this repository in your editor (⇧⌘E)",
+                onclick: move |_| state.open_in_editor(None),
+                "Editor"
+            }
+            button {
+                class: "action quiet",
+                "data-testid": "open-terminal",
+                title: "Open this repository in your terminal app (⇧⌘T)",
+                onclick: move |_| state.open_in_terminal(),
+                "Terminal"
+            }
+            button {
+                class: "action quiet",
                 "data-testid": "open-reviews",
                 title: "Open requests on GitHub and GitLab (⌘3)",
                 onclick: move |_| reviews.show(),
