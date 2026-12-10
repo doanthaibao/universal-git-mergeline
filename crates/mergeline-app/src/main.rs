@@ -29,7 +29,7 @@ use crate::guide::GuideDialog;
 use crate::history::HistoryTab;
 use crate::review::ReviewScreen;
 use crate::review_state::ReviewState;
-use crate::settings::SettingsDialog;
+use crate::settings::{Section, SettingsScreen};
 use crate::state::{AppState, RemoteOp, Tab};
 use crate::toolbar::Toolbar;
 use crate::welcome::Welcome;
@@ -74,7 +74,13 @@ fn startup_repo(state: &AppState) -> Option<PathBuf> {
         .nth(1)
         .or_else(|| std::env::var_os("MERGELINE_REPO"))
         .map(PathBuf::from)
-        .or_else(|| state.recent.peek().first().cloned())
+        .or_else(|| {
+            // Only "the last repository" reopens one; a path given on the
+            // command line is always honoured.
+            (*state.launch.peek() == platform::Launch::LastRepository)
+                .then(|| state.recent.peek().first().cloned())
+                .flatten()
+        })
 }
 
 /// Listens for window focus and the app-wide shortcuts. The script never
@@ -96,10 +102,11 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
     let open = state.repo.peek().is_some();
     let reviewing = *reviews.open.peek();
     match event {
-        "," | "shortcuts" => state.settings_open.set(true),
+        "," => state.settings_open.set(true),
+        "shortcuts" => state.open_settings(Section::Keyboard),
         "guide" | "/" => state.guide_open.set(true),
         "update" => {
-            state.settings_open.set(true);
+            state.open_settings(Section::Updates);
             state.check_for_update().await;
         }
         "project" => platform::open_url(menu::PROJECT_URL),
@@ -153,6 +160,9 @@ fn App() -> Element {
         if let Some(path) = startup_repo(&state) {
             state.open(path).await;
         }
+        if *state.launch.peek() == platform::Launch::Reviews {
+            reviews.show();
+        }
         if *state.check_updates.peek() {
             spawn(state.check_for_update());
         }
@@ -182,7 +192,9 @@ fn App() -> Element {
     let tab = *state.tab.read();
     rsx! {
         div { class: "app",
-            if *reviews.open.read() {
+            if *state.settings_open.read() {
+                SettingsScreen {}
+            } else if *reviews.open.read() {
                 ReviewScreen {}
             } else if open {
                 Toolbar {}
@@ -197,7 +209,6 @@ fn App() -> Element {
                 Welcome {}
             }
             ConfirmDialog {}
-            SettingsDialog {}
             GuideDialog {}
         }
     }

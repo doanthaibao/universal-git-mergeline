@@ -4,6 +4,18 @@ What changed in each version of Universal Git Mergeline. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
+## Unreleased
+
+- Settings is now a full page with a left panel of sections: General,
+  Appearance, Notifications, Keyboard, Accounts, Git, Syntax, External
+  editor, Terminal, Updates and About. Five of them are marked "Soon" and
+  say what they will hold.
+- General: choose what the app shows when it starts, and forget the recent
+  repositories.
+- Keyboard: the shortcut list can be searched.
+- About: links to the guide and the project, and "Show in Finder" for the
+  folder that holds the settings.
+
 ## 0.2.0
 
 - Updates: the app checks for a newer version when it starts and in

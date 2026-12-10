@@ -145,6 +145,9 @@ pub struct AppState {
     pub confirm: Signal<Option<Confirm>>,
     pub branch_menu: Signal<bool>,
     pub settings_open: Signal<bool>,
+    /// The Settings page that is showing.
+    pub section: Signal<crate::settings::Section>,
+    pub launch: Signal<platform::Launch>,
     pub guide_open: Signal<bool>,
     pub theme: Signal<platform::Theme>,
     pub check_updates: Signal<bool>,
@@ -177,6 +180,8 @@ impl AppState {
             confirm: Signal::new(None),
             branch_menu: Signal::new(false),
             settings_open: Signal::new(false),
+            section: Signal::new(crate::settings::Section::General),
+            launch: Signal::new(platform::load_settings().launch),
             guide_open: Signal::new(false),
             theme: Signal::new(platform::load_settings().theme),
             check_updates: Signal::new(platform::load_settings().check_updates),
@@ -213,7 +218,26 @@ impl AppState {
         platform::save_settings(platform::Settings {
             theme: *self.theme.peek(),
             check_updates: *self.check_updates.peek(),
+            launch: *self.launch.peek(),
         });
+    }
+
+    /// Opens Settings at one of its pages.
+    pub fn open_settings(mut self, section: crate::settings::Section) {
+        self.section.set(section);
+        self.settings_open.set(true);
+    }
+
+    /// Chooses what the app shows when it starts.
+    pub fn set_launch(mut self, launch: platform::Launch) {
+        self.launch.set(launch);
+        self.save_settings();
+    }
+
+    /// Forgets the recent repositories.
+    pub fn clear_recent(mut self) {
+        platform::clear_recent();
+        self.recent.set(Vec::new());
     }
 
     /// Turns the check for updates at launch on or off.

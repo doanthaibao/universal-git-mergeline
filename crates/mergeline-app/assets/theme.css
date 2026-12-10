@@ -333,3 +333,16 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .release-notes { max-height: 180px; overflow-y: auto; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
 .update-tag { margin: 0 0 0 6px; }
 .settings-row + .settings-row { margin-top: 10px; }
+
+/* Settings page */
+.settings { display: flex; flex: 1; min-height: 0; }
+.settings-nav { display: flex; flex-direction: column; gap: 2px; width: 220px; flex: none; padding: 12px 8px; overflow-y: auto; background: var(--paper-sunk); border-right: 1px solid var(--rule); }
+.settings-nav-item { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border: 0; border-radius: 7px; background: none; text-align: left; }
+.settings-nav-item:hover { background: var(--paper); }
+.settings-nav-item[aria-selected="true"] { background: var(--paper-raised); font-weight: 600; box-shadow: inset 3px 0 0 var(--accent); }
+.settings-nav-item .tag { margin: 0; }
+.settings-page { flex: 1; min-width: 0; overflow-y: auto; padding: 22px 28px; background: var(--paper-raised); }
+.settings-page > h2 { margin-bottom: 16px; font: 600 22px/1.2 var(--font-display); }
+.settings-page > * { max-width: 680px; }
+.settings-page .settings-row { margin-bottom: 12px; }
+.keys-filter { display: block; width: 100%; margin: 0 0 12px; }

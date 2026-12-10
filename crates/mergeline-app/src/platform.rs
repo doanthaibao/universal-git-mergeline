@@ -129,6 +129,42 @@ impl Theme {
     }
 }
 
+/// What the app shows when it starts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Launch {
+    /// Reopen the repository that was open last.
+    #[default]
+    #[serde(rename = "last")]
+    LastRepository,
+    Welcome,
+    Reviews,
+}
+
+impl Launch {
+    pub fn from_id(value: &str) -> Launch {
+        match value {
+            "welcome" => Launch::Welcome,
+            "reviews" => Launch::Reviews,
+            _ => Launch::LastRepository,
+        }
+    }
+}
+
+/// Forgets every recent repository.
+pub fn clear_recent() {
+    if let Some(dir) = config_dir() {
+        let _ = std::fs::remove_file(dir.join("recent.json"));
+    }
+}
+
+/// Shows a folder in the Finder.
+pub fn reveal(path: &str) {
+    if !path.is_empty() {
+        let _ = std::process::Command::new("open").arg(path).spawn();
+    }
+}
+
 /// What the user has chosen in Settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Settings {
@@ -137,6 +173,8 @@ pub struct Settings {
     /// Look for a newer version each time the app starts.
     #[serde(default = "yes")]
     pub check_updates: bool,
+    #[serde(default)]
+    pub launch: Launch,
 }
 
 fn yes() -> bool {
@@ -148,6 +186,7 @@ impl Default for Settings {
         Settings {
             theme: Theme::default(),
             check_updates: true,
+            launch: Launch::default(),
         }
     }
 }
@@ -205,9 +244,15 @@ mod tests {
         let dark = Settings {
             theme: Theme::Dark,
             check_updates: false,
+            launch: Launch::Reviews,
         };
         let text = serde_json::to_string(&dark).unwrap();
-        assert_eq!(text, r#"{"theme":"dark","check_updates":false}"#);
+        assert_eq!(
+            text,
+            r#"{"theme":"dark","check_updates":false,"launch":"reviews"}"#
+        );
+        assert_eq!(Launch::from_id("welcome"), Launch::Welcome);
+        assert_eq!(Launch::from_id("anything else"), Launch::LastRepository);
         assert!(
             serde_json::from_str::<Settings>(r#"{"theme":"dark"}"#)
                 .unwrap()

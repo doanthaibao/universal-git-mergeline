@@ -1,12 +1,12 @@
-//! The Settings dialog: appearance, forge accounts, the keyboard shortcuts,
-//! and where Mergeline keeps its files.
+//! The Settings page: a panel of sections on the left, the chosen section's
+//! settings on the right. Every setting applies as soon as it is changed.
 
 use dioxus::prelude::*;
 
 use mergeline_core::review::ForgeKind;
 use mergeline_forge::setup::{self, ToolStatus};
 
-use crate::platform::{self, Theme};
+use crate::platform::{self, Launch, Theme};
 use crate::review_state::ReviewState;
 use crate::state::{AppState, UpdateStatus};
 
@@ -56,8 +56,100 @@ pub const SHORTCUTS: &[(&str, &str, &str)] = &[
     ("History, Reviews", "↑  ↓", "Select a commit or a request"),
 ];
 
+/// The pages of Settings, in the order the left panel lists them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Section {
+    General,
+    Appearance,
+    Notifications,
+    Keyboard,
+    Accounts,
+    Git,
+    Syntax,
+    Editor,
+    Terminal,
+    Updates,
+    About,
+}
+
+impl Section {
+    pub const ALL: [Section; 11] = [
+        Section::General,
+        Section::Appearance,
+        Section::Notifications,
+        Section::Keyboard,
+        Section::Accounts,
+        Section::Git,
+        Section::Syntax,
+        Section::Editor,
+        Section::Terminal,
+        Section::Updates,
+        Section::About,
+    ];
+
+    pub fn title(self) -> &'static str {
+        match self {
+            Section::General => "General",
+            Section::Appearance => "Appearance",
+            Section::Notifications => "Notifications",
+            Section::Keyboard => "Keyboard",
+            Section::Accounts => "Accounts",
+            Section::Git => "Git",
+            Section::Syntax => "Syntax",
+            Section::Editor => "External editor",
+            Section::Terminal => "Terminal",
+            Section::Updates => "Updates",
+            Section::About => "About",
+        }
+    }
+
+    /// A short name for selectors and saved state.
+    pub fn id(self) -> &'static str {
+        match self {
+            Section::Editor => "editor",
+            other => match other.title() {
+                "General" => "general",
+                "Appearance" => "appearance",
+                "Notifications" => "notifications",
+                "Keyboard" => "keyboard",
+                "Accounts" => "accounts",
+                "Git" => "git",
+                "Syntax" => "syntax",
+                "Terminal" => "terminal",
+                "Updates" => "updates",
+                _ => "about",
+            },
+        }
+    }
+
+    /// Whether the page has settings yet.
+    pub fn ready(self) -> bool {
+        self.planned().is_empty()
+    }
+
+    /// For a page that is not built yet, what it will hold.
+    fn planned(self) -> &'static str {
+        match self {
+            Section::Notifications => {
+                "Planned: a notification when a new request names you as reviewer."
+            }
+            Section::Git => {
+                "Planned: your name and email, the default branch name, and how Pull combines changes."
+            }
+            Section::Syntax => {
+                "Planned: highlighting, colours for code, tab width and whitespace in diffs."
+            }
+            Section::Editor => {
+                "Planned: choose your editor and open repositories, files and diff lines in it."
+            }
+            Section::Terminal => "Planned: choose your terminal app and open the repository in it.",
+            _ => "",
+        }
+    }
+}
+
 #[component]
-pub fn SettingsDialog() -> Element {
+pub fn SettingsScreen() -> Element {
     let mut state = use_context::<AppState>();
     let reviews = use_context::<ReviewState>();
     let mut tools = use_signal(find_tools);
@@ -72,9 +164,6 @@ pub fn SettingsDialog() -> Element {
             }
         }
     }));
-    if !open {
-        return rsx! {};
-    }
     let theme = *state.theme.read();
     let update = state.update.read().clone();
     let current = env!("CARGO_PKG_VERSION");
@@ -85,19 +174,103 @@ pub fn SettingsDialog() -> Element {
         spawn(reviews.refresh());
     };
 
-    rsx! {
-        div { class: "backdrop", onclick: move |_| state.settings_open.set(false),
-            div {
-                class: "dialog wide",
-                role: "dialog",
-                aria_modal: "true",
-                aria_labelledby: "settings-title",
-                "data-testid": "settings",
-                onclick: move |e| e.stop_propagation(),
-                h2 { id: "settings-title", "Settings" }
+    let section = *state.section.read();
+    let mut filter = use_signal(String::new);
+    let needle = filter.read().to_lowercase();
+    let shortcuts: Vec<(&str, &str, &str)> = SHORTCUTS
+        .iter()
+        .copied()
+        .filter(|(place, keys, what)| {
+            needle.is_empty()
+                || [place, keys, what]
+                    .iter()
+                    .any(|text| text.to_lowercase().contains(&needle))
+        })
+        .collect();
+    let launch = *state.launch.read();
+    let recent = state.recent.read().len();
 
-                section { class: "settings-section",
-                    h3 { "Appearance" }
+    rsx! {
+        header { class: "toolbar",
+            button {
+                class: "tool",
+                "data-testid": "settings-close",
+                title: "Back (Esc)",
+                onclick: move |_| state.settings_open.set(false),
+                span { class: "tool-label", "Back to" }
+                span { class: "tool-value", "The app" }
+            }
+            h1 { class: "screen-title", "Settings" }
+        }
+        div { class: "settings", "data-testid": "settings",
+            nav {
+                class: "settings-nav",
+                role: "tablist",
+                aria_label: "Settings sections",
+                aria_orientation: "vertical",
+                onkeydown: move |e| {
+                    let step: isize = match e.key() {
+                        Key::ArrowDown => 1,
+                        Key::ArrowUp => -1,
+                        _ => return,
+                    };
+                    e.prevent_default();
+                    let current = Section::ALL.iter().position(|s| *s == *state.section.peek()).unwrap_or(0);
+                    if let Some(next) = current.checked_add_signed(step).and_then(|i| Section::ALL.get(i)) {
+                        state.section.set(*next);
+                        document::eval(&format!(
+                            "document.querySelector('[data-testid=settings-nav-{}]')?.focus();",
+                            next.id()
+                        ));
+                    }
+                },
+                for item in Section::ALL {
+                    button {
+                        key: "{item.id()}",
+                        class: "settings-nav-item",
+                        role: "tab",
+                        "data-testid": "settings-nav-{item.id()}",
+                        aria_selected: "{item == section}",
+                        tabindex: if item == section { "0" } else { "-1" },
+                        onclick: move |_| state.section.set(item),
+                        "{item.title()}"
+                        if !item.ready() {
+                            span { class: "tag quiet", "Soon" }
+                        }
+                    }
+                }
+            }
+            section {
+                class: "settings-page",
+                role: "tabpanel",
+                aria_label: "{section.title()}",
+                "data-testid": "settings-page",
+                "data-section": "{section.id()}",
+                h2 { "{section.title()}" }
+                match section {
+                    Section::General => rsx! {
+                        label { class: "settings-row",
+                            "When the app starts, show"
+                            select {
+                                "data-testid": "launch",
+                                onchange: move |e| state.set_launch(Launch::from_id(&e.value())),
+                                option { value: "last", selected: launch == Launch::LastRepository, "The last repository" }
+                                option { value: "welcome", selected: launch == Launch::Welcome, "The welcome screen" }
+                                option { value: "reviews", selected: launch == Launch::Reviews, "Reviews" }
+                            }
+                        }
+                        div { class: "settings-row",
+                            span { "data-testid": "recent-count", "{recent} recent repositories remembered." }
+                            button {
+                                class: "action",
+                                "data-testid": "clear-recent",
+                                disabled: recent == 0,
+                                onclick: move |_| state.clear_recent(),
+                                "Forget them"
+                            }
+                        }
+                    },
+                    Section::Appearance => rsx! {
                     label { class: "settings-row",
                         "Theme"
                         select {
@@ -111,10 +284,33 @@ pub fn SettingsDialog() -> Element {
                             option { value: "dark", selected: theme == Theme::Dark, "Dark" }
                         }
                     }
-                }
-
-                section { class: "settings-section",
-                    h3 { "Accounts" }
+                    },
+                    Section::Keyboard => rsx! {
+                        input {
+                            class: "menu-filter keys-filter",
+                            r#type: "search",
+                            "data-testid": "keys-filter",
+                            placeholder: "Find a shortcut",
+                            aria_label: "Find a shortcut",
+                            value: "{filter}",
+                            oninput: move |e| filter.set(e.value()),
+                        }
+                        if shortcuts.is_empty() {
+                            p { class: "hint", "No shortcut matches." }
+                        }
+                        table { class: "keys",
+                            tbody {
+                                for (place, keys, what) in shortcuts {
+                                    tr { key: "{place}{keys}",
+                                        td { "{place}" }
+                                        td { kbd { "{keys}" } }
+                                        td { "{what}" }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    Section::Accounts => rsx! {
                     p { class: "hint",
                         "The app signs in through each forge's own command-line tool, so your password never passes through it."
                     }
@@ -128,25 +324,9 @@ pub fn SettingsDialog() -> Element {
                         onclick: move |_| recheck(),
                         if checking { "Checking…" } else { "Check accounts" }
                     }
-                }
-
-                section { class: "settings-section",
-                    h3 { "Keyboard" }
-                    table { class: "keys",
-                        tbody {
-                            for (place, keys, what) in SHORTCUTS.iter().copied() {
-                                tr { key: "{place}{keys}",
-                                    td { "{place}" }
-                                    td { kbd { "{keys}" } }
-                                    td { "{what}" }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                section { class: "settings-section", "data-testid": "updates",
-                    h3 { "Updates" }
+                    },
+                    Section::Updates => rsx! {
+                        div { "data-testid": "updates",
                     p { class: "account", "data-testid": "update-status",
                         match &update {
                             UpdateStatus::NotChecked => format!("You have version {current}."),
@@ -203,21 +383,40 @@ pub fn SettingsDialog() -> Element {
                             "Check when the app starts"
                         }
                     }
-                }
-
-                section { class: "settings-section",
-                    h3 { "About" }
-                    p { class: "account", "{platform::APP_NAME} {env!(\"CARGO_PKG_VERSION\")}" }
-                    p { class: "account", "Settings and recent repositories are kept in {platform::config_path()}" }
-                }
-
-                div { class: "dialog-actions",
-                    button {
-                        class: "action",
-                        "data-testid": "settings-close",
-                        onclick: move |_| state.settings_open.set(false),
-                        "Done"
-                    }
+                        }
+                    },
+                    Section::About => rsx! {
+                        p { class: "account", "{platform::APP_NAME} {current}" }
+                        p { class: "account", "Free software under the MIT licence." }
+                        div { class: "settings-row",
+                            button {
+                                class: "action",
+                                "data-testid": "about-guide",
+                                onclick: move |_| state.guide_open.set(true),
+                                "User guide"
+                            }
+                            button {
+                                class: "action",
+                                onclick: move |_| platform::open_url(crate::menu::PROJECT_URL),
+                                "Project on GitHub"
+                            }
+                            button {
+                                class: "action",
+                                onclick: move |_| platform::open_url(&format!("{}/issues/new", crate::menu::PROJECT_URL)),
+                                "Report a problem"
+                            }
+                        }
+                        p { class: "account", "Settings and recent repositories are kept in {platform::config_path()}" }
+                        button {
+                            class: "action",
+                            "data-testid": "show-config",
+                            onclick: move |_| platform::reveal(&platform::config_path()),
+                            "Show in Finder"
+                        }
+                    },
+                    Section::Notifications | Section::Git | Section::Syntax | Section::Editor | Section::Terminal => rsx! {
+                        p { class: "hint", "data-testid": "not-ready", "{section.planned()}" }
+                    },
                 }
             }
         }

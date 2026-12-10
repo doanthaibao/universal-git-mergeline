@@ -467,6 +467,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         &exists("[data-testid=settings]"),
     )
     .await?;
+    click("[data-testid=settings-nav-appearance]").await?;
     choose("[data-testid=theme]", "dark").await?;
     wait_for("the dark background", &background("rgb(31, 27, 24)")).await?;
     wait_until("the choice saved", || saved().contains("\"dark\"")).await?;
@@ -479,6 +480,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     wait_until("the system choice saved", || saved().contains("\"system\"")).await?;
+    click("[data-testid=settings-nav-keyboard]").await?;
     wait_for(
         "the shortcut list",
         "document.querySelectorAll('[data-testid=settings] .keys tr').length >= 15",
@@ -496,6 +498,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     click("[data-testid=open-settings]").await?;
     let account =
         |kind: &str| format!("[data-testid=account-row][data-kind={kind}][data-state=signed-in]");
+    click("[data-testid=settings-nav-accounts]").await?;
     wait_for(
         "GitHub shown as signed in",
         &text_has(&account("GitHub"), "Signed in as me"),
@@ -515,6 +518,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     click("[data-testid=open-settings]").await?;
+    click("[data-testid=settings-nav-updates]").await?;
     wait_for(
         "the newer version named",
         &text_has(
@@ -554,6 +558,48 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     click("[data-testid=settings-close]").await?;
     report("Settings finds a newer release, shows its notes and offers the download");
+
+    click("[data-testid=open-settings]").await?;
+    wait_for(
+        "all eleven sections in the left panel",
+        &count("[role=tab][data-testid^=settings-nav-]", 11),
+    )
+    .await?;
+    press("[data-testid=settings-nav-updates]", "ArrowDown").await?;
+    wait_for(
+        "the arrow key to move to About",
+        &text_is("[data-testid=settings-page] > h2", "About"),
+    )
+    .await?;
+    click("[data-testid=settings-nav-keyboard]").await?;
+    fill("[data-testid=keys-filter]", "hunk").await?;
+    wait_for(
+        "the list narrowed to hunk shortcuts",
+        &count("[data-testid=settings] .keys tr", 2),
+    )
+    .await?;
+    click("[data-testid=settings-nav-general]").await?;
+    choose("[data-testid=launch]", "welcome").await?;
+    wait_until("the launch choice saved", || {
+        saved().contains("\"launch\": \"welcome\"")
+    })
+    .await?;
+    choose("[data-testid=launch]", "last").await?;
+    click("[data-testid=settings-nav-git]").await?;
+    wait_for(
+        "an unbuilt section to say what is planned",
+        &text_has("[data-testid=not-ready]", "Planned:"),
+    )
+    .await?;
+    click("[data-testid=settings-close]").await?;
+    wait_for(
+        "Back to leave Settings",
+        &format!("!{}", exists("[data-testid=settings]")),
+    )
+    .await?;
+    report(
+        "Settings is a page with a left panel of eleven sections, moved through by click or arrow keys",
+    );
 
     js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', metaKey: true })); return true;").await?;
     wait_for(
@@ -1002,6 +1048,7 @@ pub async fn probe_reviews() {
 pub async fn probe_accounts() {
     let shown = async {
         click("[data-testid=open-settings]").await?;
+        click("[data-testid=settings-nav-accounts]").await?;
         wait_for(
             "every account to be checked",
             "[...document.querySelectorAll('[data-testid=account-row]')].length === 2 \
