@@ -1,6 +1,7 @@
 //! Runs `git` and turns its output into Mergeline's domain types.
 
 mod command;
+pub mod config;
 pub mod diff;
 mod history;
 mod remote;

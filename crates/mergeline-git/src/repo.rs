@@ -88,10 +88,25 @@ impl Repo {
 
     /// The diff of one status entry on the given side.
     pub fn diff_entry(&self, entry: &StatusEntry, side: DiffSide) -> GitResult<Vec<DiffFile>> {
-        let base = ["diff", "--no-color", "--no-ext-diff", "-M"];
+        self.diff_entry_with(entry, side, false)
+    }
+
+    /// As [`Repo::diff_entry`]; with `ignore_whitespace`, lines that differ
+    /// only in spacing are left out. Such a diff is for reading: its hunks do
+    /// not apply.
+    pub fn diff_entry_with(
+        &self,
+        entry: &StatusEntry,
+        side: DiffSide,
+        ignore_whitespace: bool,
+    ) -> GitResult<Vec<DiffFile>> {
+        let mut base = vec!["diff", "--no-color", "--no-ext-diff", "-M"];
+        if ignore_whitespace {
+            base.push("-w");
+        }
         let output = match side {
             DiffSide::Staged => {
-                let mut args = base.to_vec();
+                let mut args = base.clone();
                 args.extend(["--cached", "--", &entry.path]);
                 // Both names, or Git shows a rename as an unrelated add.
                 args.extend(entry.orig_path.as_deref());
@@ -100,12 +115,12 @@ impl Repo {
             DiffSide::Unstaged if entry.untracked => {
                 // Git has no index entry to compare with, so compare with
                 // nothing. `--no-index` exits 1 when the files differ.
-                let mut args = base.to_vec();
+                let mut args = base.clone();
                 args.extend(["--no-index", "--", "/dev/null", &entry.path]);
                 run(&self.root, &args, None, &[1])?
             }
             DiffSide::Unstaged => {
-                let mut args = base.to_vec();
+                let mut args = base.clone();
                 args.extend(["--", &entry.path]);
                 self.git(&args)?
             }

@@ -41,14 +41,15 @@ const DARK: &str = include_str!("../assets/dark.css");
 /// The page's head: the stylesheet, the dark colours under both the selector
 /// for a forced dark theme and the system's dark appearance, and the saved
 /// theme applied before anything is drawn.
-fn head(theme: platform::Theme) -> String {
-    let forced = match theme.attribute() {
+fn head(settings: platform::Settings) -> String {
+    let prefs = settings.prefs.script();
+    let forced = match settings.theme.attribute() {
         "" => String::new(),
         name => format!("<script>document.documentElement.dataset.theme = '{name}';</script>"),
     };
     format!(
         "<style>{THEME}\n:root[data-theme=\"dark\"] {{ {DARK} }}\n\
-         @media (prefers-color-scheme: dark) {{ :root:not([data-theme=\"light\"]) {{ {DARK} }} }}</style>{forced}"
+         @media (prefers-color-scheme: dark) {{ :root:not([data-theme=\"light\"]) {{ {DARK} }} }}</style>{forced}<script>{prefs}</script>"
     )
 }
 
@@ -61,7 +62,7 @@ fn main() {
         .with_window(window)
         .with_menu(menu::build())
         .with_background_color((0xf6, 0xf1, 0xe7, 0xff))
-        .with_custom_head(head(platform::load_settings().theme));
+        .with_custom_head(head(platform::load_settings()));
     dioxus::LaunchBuilder::desktop()
         .with_cfg(config)
         .launch(App);

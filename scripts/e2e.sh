@@ -14,7 +14,10 @@ fi
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 repo="$work/repo"
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+# A throwaway file stands in for the user's Git configuration, so the Git
+# page of Settings writes there and nowhere else.
+touch "$work/gitconfig"
+export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_SYSTEM=/dev/null
 
 git init -q --bare -b main "$work/origin.git"
 git init -q -b main "$repo"

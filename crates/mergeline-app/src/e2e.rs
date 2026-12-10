@@ -585,7 +585,80 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     })
     .await?;
     choose("[data-testid=launch]", "last").await?;
+    click("[data-testid=settings-nav-appearance]").await?;
+    choose("[data-testid=text-size]", "15").await?;
+    wait_for(
+        "larger interface text",
+        "getComputedStyle(document.body).fontSize === '15px'",
+    )
+    .await?;
+    choose("[data-testid=text-size]", "13").await?;
+    click("[data-testid=compact]").await?;
+    wait_for(
+        "compact rows",
+        "document.documentElement.dataset.density === 'compact'",
+    )
+    .await?;
+    click("[data-testid=compact]").await?;
+    wait_for(
+        "comfortable rows again",
+        "document.documentElement.dataset.density === 'comfortable'",
+    )
+    .await?;
+    click("[data-testid=settings-nav-syntax]").await?;
+    choose("[data-testid=tab-width]", "8").await?;
+    wait_for(
+        "wider tabs",
+        "document.documentElement.style.getPropertyValue('--tab') === '8'",
+    )
+    .await?;
+    wait_until("the tab width saved", || {
+        saved().contains("\"tab_width\": 8")
+    })
+    .await?;
+    choose("[data-testid=tab-width]", "4").await?;
+    click("[data-testid=highlight]").await?;
+    wait_until("highlighting turned off and saved", || {
+        saved().contains("\"highlight\": false")
+    })
+    .await?;
+    click("[data-testid=highlight]").await?;
+    wait_until("and on again", || saved().contains("\"highlight\": true")).await?;
+
+    let git_config = || {
+        std::env::var_os("GIT_CONFIG_GLOBAL")
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default()
+    };
     click("[data-testid=settings-nav-git]").await?;
+    wait_for(
+        "the installed Git named",
+        &text_has("[data-testid=git-version]", "Git 2"),
+    )
+    .await?;
+    let typed =
+        "el.value = 'Ada Lovelace'; el.dispatchEvent(new Event('change', { bubbles: true }))";
+    on_element("[data-testid=git-name]", typed).await?;
+    wait_until("the name written to Git's configuration", || {
+        git_config().contains("name = Ada Lovelace")
+    })
+    .await?;
+    choose("[data-testid=git-pull]", "rebase").await?;
+    wait_until("the pull choice written", || {
+        git_config().contains("rebase = true")
+    })
+    .await?;
+    wait_for(
+        "the page to show what Git now holds",
+        "document.querySelector('[data-testid=git-pull]').value === 'rebase'",
+    )
+    .await?;
+    choose("[data-testid=git-pull]", "").await?;
+    wait_until("and cleared again", || {
+        !git_config().contains("rebase = true")
+    })
+    .await?;
+    click("[data-testid=settings-nav-terminal]").await?;
     wait_for(
         "an unbuilt section to say what is planned",
         &text_has("[data-testid=not-ready]", "Planned:"),

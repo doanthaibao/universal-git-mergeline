@@ -6,6 +6,7 @@ use std::process::Command;
 
 use mergeline_core::diff::{FileStatus, LineKind};
 use mergeline_core::repo::Change;
+use mergeline_git::config::{GitConfig, PullMode};
 use mergeline_git::{DiffSide, GitError, Repo, supports_hunk_actions};
 use tempfile::TempDir;
 
@@ -466,4 +467,63 @@ fn fetch_pull_and_push_against_a_local_remote() {
     commit_all(&ours, "will be rejected");
     let err = repo.push(|_| {}).unwrap_err().to_string();
     assert!(err.contains("rejected"), "{err}");
+}
+
+#[test]
+fn whitespace_only_changes_can_be_left_out_of_a_diff() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path();
+    let repo = init(dir);
+    write(dir, "a.txt", "one\ntwo\nthree\n");
+    commit_all(dir, "first");
+    write(dir, "a.txt", "one\n    two\nTHREE\n");
+    let entry = repo.status().unwrap().entries.remove(0);
+    let all = repo
+        .diff_entry(&entry, DiffSide::Unstaged)
+        .unwrap()
+        .remove(0);
+    assert_eq!(all.stats(), (2, 2));
+    let quiet = repo
+        .diff_entry_with(&entry, DiffSide::Unstaged, true)
+        .unwrap()
+        .remove(0);
+    assert_eq!(
+        quiet.stats(),
+        (1, 1),
+        "the re-indented line is not a change"
+    );
+    commit_all(dir, "second");
+    let head = repo.log(1, 0).unwrap().remove(0).oid;
+    assert_eq!(
+        repo.commit_diff_with(&head, true).unwrap()[0].stats(),
+        (1, 1)
+    );
+}
+
+#[test]
+fn git_configuration_reads_writes_and_clears() {
+    let tmp = TempDir::new().unwrap();
+    let config = GitConfig::file(tmp.path().join("gitconfig"));
+    assert_eq!(config.get("user.name"), None);
+    config.set("user.name", "  Ada Lovelace ").unwrap();
+    assert_eq!(config.get("user.name").as_deref(), Some("Ada Lovelace"));
+    config.set("user.name", "").unwrap();
+    assert_eq!(config.get("user.name"), None);
+    config.set("user.name", "").unwrap();
+
+    assert_eq!(config.pull_mode(), PullMode::NotSet);
+    for mode in [
+        PullMode::Rebase,
+        PullMode::FastForwardOnly,
+        PullMode::Merge,
+        PullMode::NotSet,
+    ] {
+        config.set_pull_mode(mode).unwrap();
+        assert_eq!(config.pull_mode(), mode);
+        assert_eq!(PullMode::from_id(mode.id()), mode);
+    }
+    assert!(
+        mergeline_git::config::version()
+            .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+    );
 }

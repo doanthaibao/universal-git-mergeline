@@ -8,10 +8,16 @@ update.
 
 - Settings is now a full page with a left panel of sections: General,
   Appearance, Notifications, Keyboard, Accounts, Git, Syntax, External
-  editor, Terminal, Updates and About. Five of them are marked "Soon" and
+  editor, Terminal, Updates and About. Three of them are marked "Soon" and
   say what they will hold.
 - General: choose what the app shows when it starts, and forget the recent
   repositories.
+- Appearance: size of the interface text, size of code in diffs, and
+  compact rows in lists.
+- Syntax: turn colouring of code off, choose how wide a tab is, and leave
+  lines that differ only in spacing out of local diffs and History.
+- Git: shows the Git that was found, and edits your name, email, default
+  branch name and how Pull combines changes, in Git's own configuration.
 - Keyboard: the shortcut list can be searched.
 - About: links to the guide and the project, and "Show in Finder" for the
   folder that holds the settings.

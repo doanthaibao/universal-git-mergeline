@@ -300,10 +300,16 @@ fn DiffPane() -> Element {
         "Unstaged"
     };
     let ops: Vec<HunkOp> = match (&diff, selected.side) {
-        (Some(diff), side) if diff.files.first().is_some_and(supports_hunk_actions) => match side {
-            DiffSide::Unstaged => vec![HunkOp::Stage, HunkOp::Discard],
-            DiffSide::Staged => vec![HunkOp::Unstage],
-        },
+        // A diff that leaves whitespace out is for reading: its hunks do not apply.
+        (Some(diff), side)
+            if diff.files.first().is_some_and(supports_hunk_actions)
+                && !state.prefs.read().hide_whitespace =>
+        {
+            match side {
+                DiffSide::Unstaged => vec![HunkOp::Stage, HunkOp::Discard],
+                DiffSide::Staged => vec![HunkOp::Unstage],
+            }
+        }
         _ => Vec::new(),
     };
     rsx! {

@@ -129,6 +129,96 @@ impl Theme {
     }
 }
 
+/// How text and code are shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    /// Size of the interface's text, in pixels.
+    pub text_size: u8,
+    /// Size of code in diffs, in pixels.
+    pub code_size: u8,
+    /// Tighter rows in lists.
+    pub compact: bool,
+    /// Colour code by its syntax.
+    pub highlight: bool,
+    /// How many columns a tab takes in a diff.
+    pub tab_width: u8,
+    /// Leave lines that differ only in spacing out of local diffs.
+    pub hide_whitespace: bool,
+}
+
+impl Default for Prefs {
+    fn default() -> Self {
+        Prefs {
+            text_size: 13,
+            code_size: 12,
+            compact: false,
+            highlight: true,
+            tab_width: 4,
+            hide_whitespace: false,
+        }
+    }
+}
+
+impl Prefs {
+    pub const TEXT_SIZES: [u8; 4] = [12, 13, 14, 15];
+    /// A diff row is 20 pixels tall, which bounds the code that fits in it.
+    pub const CODE_SIZES: [u8; 4] = [11, 12, 13, 14];
+    pub const TAB_WIDTHS: [u8; 3] = [2, 4, 8];
+
+    /// The same preferences with any value outside its choices put back to
+    /// the default, so a hand-edited file cannot break the layout.
+    pub fn checked(self) -> Prefs {
+        let default = Prefs::default();
+        let pick = |value: u8, allowed: &[u8], fallback: u8| {
+            if allowed.contains(&value) {
+                value
+            } else {
+                fallback
+            }
+        };
+        Prefs {
+            text_size: pick(self.text_size, &Self::TEXT_SIZES, default.text_size),
+            code_size: pick(self.code_size, &Self::CODE_SIZES, default.code_size),
+            tab_width: pick(self.tab_width, &Self::TAB_WIDTHS, default.tab_width),
+            ..self
+        }
+    }
+
+    /// JavaScript that applies the sizes and density to the page.
+    pub fn script(self) -> String {
+        let prefs = self.checked();
+        format!(
+            "{{ const root = document.documentElement; \
+             root.style.setProperty('--ui-size', '{}px'); \
+             root.style.setProperty('--code-size', '{}px'); \
+             root.style.setProperty('--tab', '{}'); \
+             root.dataset.density = '{}'; }}",
+            prefs.text_size,
+            prefs.code_size,
+            prefs.tab_width,
+            if prefs.compact {
+                "compact"
+            } else {
+                "comfortable"
+            }
+        )
+    }
+}
+
+/// The preferences in force, for code that is not a component.
+static PREFS: std::sync::RwLock<Option<Prefs>> = std::sync::RwLock::new(None);
+
+pub fn prefs() -> Prefs {
+    PREFS.read().ok().and_then(|held| *held).unwrap_or_default()
+}
+
+pub fn set_prefs(prefs: Prefs) {
+    if let Ok(mut held) = PREFS.write() {
+        *held = Some(prefs.checked());
+    }
+}
+
 /// What the app shows when it starts.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -175,6 +265,8 @@ pub struct Settings {
     pub check_updates: bool,
     #[serde(default)]
     pub launch: Launch,
+    #[serde(default)]
+    pub prefs: Prefs,
 }
 
 fn yes() -> bool {
@@ -187,16 +279,20 @@ impl Default for Settings {
             theme: Theme::default(),
             check_updates: true,
             launch: Launch::default(),
+            prefs: Prefs::default(),
         }
     }
 }
 
 /// The saved settings, or the defaults if none were saved or they are unreadable.
 pub fn load_settings() -> Settings {
-    config_dir()
+    let mut settings: Settings = config_dir()
         .and_then(|dir| std::fs::read_to_string(dir.join("settings.json")).ok())
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    settings.prefs = settings.prefs.checked();
+    set_prefs(settings.prefs);
+    settings
 }
 
 /// Saves the settings. Failing to save only costs the choice at next launch.
@@ -245,11 +341,30 @@ mod tests {
             theme: Theme::Dark,
             check_updates: false,
             launch: Launch::Reviews,
+            prefs: Prefs::default(),
         };
         let text = serde_json::to_string(&dark).unwrap();
+        assert!(
+            text.starts_with(
+                r#"{"theme":"dark","check_updates":false,"launch":"reviews","prefs":{"#
+            )
+        );
+        let odd: Settings =
+            serde_json::from_str(r#"{"prefs":{"text_size":90,"tab_width":3,"compact":true}}"#)
+                .unwrap();
+        let checked = odd.prefs.checked();
         assert_eq!(
-            text,
-            r#"{"theme":"dark","check_updates":false,"launch":"reviews"}"#
+            (checked.text_size, checked.tab_width, checked.compact),
+            (13, 4, true)
+        );
+        assert_eq!(checked.code_size, 12, "a missing field takes its default");
+        assert!(
+            Prefs {
+                compact: true,
+                ..Prefs::default()
+            }
+            .script()
+            .contains("density = 'compact'")
         );
         assert_eq!(Launch::from_id("welcome"), Launch::Welcome);
         assert_eq!(Launch::from_id("anything else"), Launch::LastRepository);

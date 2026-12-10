@@ -148,6 +148,7 @@ pub struct AppState {
     /// The Settings page that is showing.
     pub section: Signal<crate::settings::Section>,
     pub launch: Signal<platform::Launch>,
+    pub prefs: Signal<platform::Prefs>,
     pub guide_open: Signal<bool>,
     pub theme: Signal<platform::Theme>,
     pub check_updates: Signal<bool>,
@@ -182,6 +183,7 @@ impl AppState {
             settings_open: Signal::new(false),
             section: Signal::new(crate::settings::Section::General),
             launch: Signal::new(platform::load_settings().launch),
+            prefs: Signal::new(platform::load_settings().prefs),
             guide_open: Signal::new(false),
             theme: Signal::new(platform::load_settings().theme),
             check_updates: Signal::new(platform::load_settings().check_updates),
@@ -219,7 +221,27 @@ impl AppState {
             theme: *self.theme.peek(),
             check_updates: *self.check_updates.peek(),
             launch: *self.launch.peek(),
+            prefs: *self.prefs.peek(),
         });
+    }
+
+    /// Changes how text and code are shown, now and at the next launch.
+    pub fn set_prefs(mut self, prefs: platform::Prefs) {
+        let before = *self.prefs.peek();
+        let prefs = prefs.checked();
+        self.prefs.set(prefs);
+        platform::set_prefs(prefs);
+        self.save_settings();
+        document::eval(&prefs.script());
+        // These two change what a diff contains, not only how it looks.
+        if (before.highlight, before.hide_whitespace) != (prefs.highlight, prefs.hide_whitespace) {
+            dioxus::core::spawn_forever(async move {
+                self.refresh().await;
+                if let Some(oid) = self.selected_commit.peek().clone() {
+                    self.select_commit(oid).await;
+                }
+            });
+        }
     }
 
     /// Opens Settings at one of its pages.
@@ -364,7 +386,8 @@ impl AppState {
             self.diff.set(None);
             return;
         };
-        match blocking(move || repo.diff_entry(&entry, selected.side)).await {
+        let quiet = platform::prefs().hide_whitespace;
+        match blocking(move || repo.diff_entry_with(&entry, selected.side, quiet)).await {
             Ok(files) => present(self.diff, self.diff_generation, generation, files).await,
             Err(err) if generation == *self.diff_generation.peek() => {
                 self.diff.set(None);
@@ -636,7 +659,10 @@ impl AppState {
         self.commit_diff.set(None);
         let loaded = blocking(move || {
             let message = repo.commit_message(&oid)?;
-            Ok::<_, mergeline_git::GitError>((message, repo.commit_diff(&oid)?))
+            Ok::<_, mergeline_git::GitError>((
+                message,
+                repo.commit_diff_with(&oid, platform::prefs().hide_whitespace)?,
+            ))
         })
         .await;
         if generation != *self.commit_generation.peek() {
@@ -712,7 +738,9 @@ pub(crate) async fn present(
         .flat_map(|file| &file.hunks)
         .map(|hunk| hunk.lines.len())
         .sum();
-    let passes: &[Highlight] = if lines > PLAIN_FIRST_LINES {
+    let passes: &[Highlight] = if !platform::prefs().highlight {
+        &[Highlight::Skip]
+    } else if lines > PLAIN_FIRST_LINES {
         &[Highlight::Skip, Highlight::Apply]
     } else {
         &[Highlight::Apply]

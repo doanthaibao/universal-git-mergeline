@@ -6,7 +6,9 @@ use dioxus::prelude::*;
 use mergeline_core::review::ForgeKind;
 use mergeline_forge::setup::{self, ToolStatus};
 
-use crate::platform::{self, Launch, Theme};
+use mergeline_git::config::{GitConfig, PullMode};
+
+use crate::platform::{self, Launch, Prefs, Theme};
 use crate::review_state::ReviewState;
 use crate::state::{AppState, UpdateStatus};
 
@@ -133,12 +135,6 @@ impl Section {
             Section::Notifications => {
                 "Planned: a notification when a new request names you as reviewer."
             }
-            Section::Git => {
-                "Planned: your name and email, the default branch name, and how Pull combines changes."
-            }
-            Section::Syntax => {
-                "Planned: highlighting, colours for code, tab width and whitespace in diffs."
-            }
             Section::Editor => {
                 "Planned: choose your editor and open repositories, files and diff lines in it."
             }
@@ -188,6 +184,7 @@ pub fn SettingsScreen() -> Element {
         })
         .collect();
     let launch = *state.launch.read();
+    let prefs = *state.prefs.read();
     let recent = state.recent.read().len();
 
     rsx! {
@@ -284,6 +281,71 @@ pub fn SettingsScreen() -> Element {
                             option { value: "dark", selected: theme == Theme::Dark, "Dark" }
                         }
                     }
+                        label { class: "settings-row",
+                            "Interface text"
+                            select {
+                                "data-testid": "text-size",
+                                onchange: move |e| state.set_prefs(Prefs { text_size: e.value().parse().unwrap_or(13), ..prefs }),
+                                for size in Prefs::TEXT_SIZES {
+                                    option { value: "{size}", selected: prefs.text_size == size, "{size} px" }
+                                }
+                            }
+                        }
+                        label { class: "settings-row",
+                            "Code in diffs"
+                            select {
+                                "data-testid": "code-size",
+                                onchange: move |e| state.set_prefs(Prefs { code_size: e.value().parse().unwrap_or(12), ..prefs }),
+                                for size in Prefs::CODE_SIZES {
+                                    option { value: "{size}", selected: prefs.code_size == size, "{size} px" }
+                                }
+                            }
+                        }
+                        label { class: "check settings-row",
+                            input {
+                                r#type: "checkbox",
+                                "data-testid": "compact",
+                                checked: prefs.compact,
+                                onchange: move |e| state.set_prefs(Prefs { compact: e.checked(), ..prefs }),
+                            }
+                            "Compact rows in lists"
+                        }
+                    },
+                    Section::Syntax => rsx! {
+                        label { class: "check settings-row",
+                            input {
+                                r#type: "checkbox",
+                                "data-testid": "highlight",
+                                checked: prefs.highlight,
+                                onchange: move |e| state.set_prefs(Prefs { highlight: e.checked(), ..prefs }),
+                            }
+                            "Colour code by its syntax"
+                        }
+                        label { class: "settings-row",
+                            "A tab is as wide as"
+                            select {
+                                "data-testid": "tab-width",
+                                onchange: move |e| state.set_prefs(Prefs { tab_width: e.value().parse().unwrap_or(4), ..prefs }),
+                                for width in Prefs::TAB_WIDTHS {
+                                    option { value: "{width}", selected: prefs.tab_width == width, "{width} spaces" }
+                                }
+                            }
+                        }
+                        label { class: "check settings-row",
+                            input {
+                                r#type: "checkbox",
+                                "data-testid": "hide-whitespace",
+                                checked: prefs.hide_whitespace,
+                                onchange: move |e| state.set_prefs(Prefs { hide_whitespace: e.checked(), ..prefs }),
+                            }
+                            "Leave out lines that differ only in spacing"
+                        }
+                        p { class: "hint",
+                            "This applies to your local changes and to History. While it is on, single hunks cannot be staged, because a diff with lines left out does not apply."
+                        }
+                    },
+                    Section::Git => rsx! {
+                        GitSection {}
                     },
                     Section::Keyboard => rsx! {
                         input {
@@ -414,11 +476,122 @@ pub fn SettingsScreen() -> Element {
                             "Show in Finder"
                         }
                     },
-                    Section::Notifications | Section::Git | Section::Syntax | Section::Editor | Section::Terminal => rsx! {
+                    Section::Notifications | Section::Editor | Section::Terminal => rsx! {
                         p { class: "hint", "data-testid": "not-ready", "{section.planned()}" }
                     },
                 }
             }
+        }
+    }
+}
+
+/// One change to the user's Git configuration, run off the interface thread.
+type GitChange = Box<dyn FnOnce(&GitConfig) -> mergeline_git::GitResult<()> + Send>;
+
+/// What the Git page shows, read from the user's configuration.
+#[derive(Clone, PartialEq)]
+struct GitValues {
+    version: String,
+    path: String,
+    name: String,
+    email: String,
+    branch: String,
+    pull: PullMode,
+}
+
+fn read_git() -> GitValues {
+    let config = GitConfig::global();
+    let get = |key: &str| config.get(key).unwrap_or_default();
+    GitValues {
+        version: mergeline_git::config::version().unwrap_or_default(),
+        path: setup::find_tool("git").map_or_else(String::new, |p| p.display().to_string()),
+        name: get("user.name"),
+        email: get("user.email"),
+        branch: get("init.defaultBranch"),
+        pull: config.pull_mode(),
+    }
+}
+
+/// The Git page: your identity and a few defaults, kept in Git's own
+/// configuration so the command line sees the same values.
+#[component]
+fn GitSection() -> Element {
+    let mut values = use_signal(|| None::<GitValues>);
+    let mut problem = use_signal(|| None::<String>);
+    use_future(move || async move {
+        if let Ok(read) = tokio::task::spawn_blocking(read_git).await {
+            values.set(Some(read));
+        }
+    });
+    // Writes one value, then reads everything back so the page shows what Git holds.
+    let save = move |change: GitChange| async move {
+        let result = tokio::task::spawn_blocking(move || {
+            let outcome = change(&GitConfig::global());
+            (outcome, read_git())
+        })
+        .await;
+        if let Ok((outcome, read)) = result {
+            problem.set(
+                outcome
+                    .err()
+                    .map(|err| format!("Git did not save that. {err}")),
+            );
+            values.set(Some(read));
+        }
+    };
+    let Some(git) = values.read().clone() else {
+        return rsx! {
+            p { class: "hint", "Reading your Git configuration…" }
+        };
+    };
+    let field = move |label: &'static str,
+                      key: &'static str,
+                      testid: &'static str,
+                      value: String,
+                      hint: &'static str| {
+        rsx! {
+            label { class: "field",
+                "{label}"
+                input {
+                    r#type: "text",
+                    "data-testid": testid,
+                    spellcheck: "false",
+                    value: "{value}",
+                    onchange: move |e| {
+                        let text = e.value();
+                        spawn(save(Box::new(move |config| config.set(key, &text))));
+                    },
+                }
+                if !hint.is_empty() {
+                    span { class: "hint", "{hint}" }
+                }
+            }
+        }
+    };
+    rsx! {
+        p { class: "account", "data-testid": "git-version",
+            if git.version.is_empty() { "Git was not found." } else { "Git {git.version} at {git.path}" }
+        }
+        p { class: "hint", "These are Git's own settings for your account on this Mac. Git on the command line uses the same values." }
+        {field("Your name", "user.name", "git-name", git.name.clone(), "")}
+        {field("Your email", "user.email", "git-email", git.email.clone(), "Both are recorded in every commit you make.")}
+        {field("Default branch name", "init.defaultBranch", "git-branch", git.branch.clone(), "For repositories you create. Empty leaves Git's own default.")}
+        label { class: "field",
+            "Pull combines changes by"
+            select {
+                "data-testid": "git-pull",
+                onchange: move |e| {
+                    let mode = PullMode::from_id(&e.value());
+                    spawn(save(Box::new(move |config| config.set_pull_mode(mode))));
+                },
+                option { value: "", selected: git.pull == PullMode::NotSet, "Git's default" }
+                option { value: "merge", selected: git.pull == PullMode::Merge, "Merging" }
+                option { value: "rebase", selected: git.pull == PullMode::Rebase, "Rebasing your commits on top" }
+                option { value: "ff-only", selected: git.pull == PullMode::FastForwardOnly, "Fast-forward only, refusing if they diverged" }
+            }
+        }
+        if let Some(text) = problem.read().as_ref() {
+            p { class: "account error", "data-testid": "git-problem", "{text}" }
         }
     }
 }

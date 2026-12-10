@@ -157,6 +157,17 @@ impl Repo {
 
     /// What a commit changed. A merge is compared with its first parent.
     pub fn commit_diff(&self, oid: &str) -> GitResult<Vec<DiffFile>> {
+        self.commit_diff_with(oid, false)
+    }
+
+    /// As [`Repo::commit_diff`]; with `ignore_whitespace`, lines that differ
+    /// only in spacing are left out.
+    pub fn commit_diff_with(&self, oid: &str, ignore_whitespace: bool) -> GitResult<Vec<DiffFile>> {
+        let whitespace = if ignore_whitespace {
+            "-w"
+        } else {
+            "--no-ext-diff"
+        };
         let output = self.git(&[
             "show",
             "--format=",
@@ -164,6 +175,7 @@ impl Repo {
             "--no-ext-diff",
             "-M",
             "--diff-merges=first-parent",
+            whitespace,
             oid,
         ])?;
         Ok(diff::parse(&output.stdout))
