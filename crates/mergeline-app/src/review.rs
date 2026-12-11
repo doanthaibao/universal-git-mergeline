@@ -42,53 +42,20 @@ fn checks_text(checks: Checks) -> String {
 
 #[component]
 pub fn ReviewScreen() -> Element {
-    let mut state = use_context::<ReviewState>();
-    let review_filter = *state.review_filter.read();
-    let author_filter = *state.author_filter.read();
+    let state = use_context::<ReviewState>();
     let loading = *state.loading.read();
     let selected = state.selected.read().clone();
 
     rsx! {
         header { class: "toolbar",
             h1 { class: "screen-title", "Reviews" }
-            label { class: "filter",
-                span { "Review state" }
-                select {
-                    "data-testid": "filter-review",
-                    onchange: move |e| {
-                        state.review_filter.set(match e.value().as_str() {
-                            "reviewed" => ReviewFilter::Reviewed,
-                            "waiting" => ReviewFilter::NotReviewed,
-                            _ => ReviewFilter::Any,
-                        });
-                    },
-                    option { value: "any", selected: review_filter == ReviewFilter::Any, "Any review state" }
-                    option { value: "reviewed", selected: review_filter == ReviewFilter::Reviewed, "Reviewed or approved by me" }
-                    option { value: "waiting", selected: review_filter == ReviewFilter::NotReviewed, "Not reviewed by me yet" }
-                }
-            }
-            label { class: "filter",
-                span { "Author" }
-                select {
-                    "data-testid": "filter-author",
-                    onchange: move |e| {
-                        state.author_filter.set(match e.value().as_str() {
-                            "mine" => AuthorFilter::Mine,
-                            "others" => AuthorFilter::Others,
-                            _ => AuthorFilter::Any,
-                        });
-                    },
-                    option { value: "any", selected: author_filter == AuthorFilter::Any, "Any author" }
-                    option { value: "mine", selected: author_filter == AuthorFilter::Mine, "Created by me" }
-                    option { value: "others", selected: author_filter == AuthorFilter::Others, "Created by others" }
-                }
-            }
             div { class: "spacer" }
             button {
                 class: "action quiet",
                 "data-testid": "review-refresh",
                 disabled: loading,
                 onclick: move |_| async move { state.refresh().await },
+                crate::icons::Icon { glyph: crate::icons::Glyph::Refresh }
                 if loading { "Loading…" } else { "Refresh" }
             }
         }
@@ -132,7 +99,7 @@ fn ReviewNotice() -> Element {
 
 #[component]
 fn Inbox() -> Element {
-    let state = use_context::<ReviewState>();
+    let mut state = use_context::<ReviewState>();
     let all = state.requests.read().clone();
     let shown = filtered(
         &all,
@@ -144,8 +111,42 @@ fn Inbox() -> Element {
     let loading = *state.loading.read();
     let ids: Vec<_> = shown.iter().map(|r| r.id.clone()).collect();
 
+    let review_filter = *state.review_filter.read();
+    let author_filter = *state.author_filter.read();
     rsx! {
         aside { class: "inbox",
+            div { class: "inbox-head",
+                select {
+                    "data-testid": "filter-review",
+                    aria_label: "Filter by review state",
+                    title: "Filter by review state",
+                    onchange: move |e| {
+                        state.review_filter.set(match e.value().as_str() {
+                            "reviewed" => ReviewFilter::Reviewed,
+                            "waiting" => ReviewFilter::NotReviewed,
+                            _ => ReviewFilter::Any,
+                        });
+                    },
+                    option { value: "any", selected: review_filter == ReviewFilter::Any, "Any review state" }
+                    option { value: "reviewed", selected: review_filter == ReviewFilter::Reviewed, "Reviewed or approved by me" }
+                    option { value: "waiting", selected: review_filter == ReviewFilter::NotReviewed, "Not reviewed by me yet" }
+                }
+                select {
+                    "data-testid": "filter-author",
+                    aria_label: "Filter by author",
+                    title: "Filter by author",
+                    onchange: move |e| {
+                        state.author_filter.set(match e.value().as_str() {
+                            "mine" => AuthorFilter::Mine,
+                            "others" => AuthorFilter::Others,
+                            _ => AuthorFilter::Any,
+                        });
+                    },
+                    option { value: "any", selected: author_filter == AuthorFilter::Any, "Any author" }
+                    option { value: "mine", selected: author_filter == AuthorFilter::Mine, "Created by me" }
+                    option { value: "others", selected: author_filter == AuthorFilter::Others, "Created by others" }
+                }
+            }
             div {
                 class: "inbox-list",
                 tabindex: "0",

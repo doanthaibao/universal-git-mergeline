@@ -6,6 +6,8 @@ update.
 
 ## Unreleased
 
+- The two filters in Reviews moved into the request list's own header, side
+  by side, so the top bar is a single tidy row.
 - New layout: a strip of icons down the left edge replaces the buttons in the
   toolbar. Home lists recent repositories; then the open repository, and
   your pull and merge requests; Help, Settings and your accounts sit at the

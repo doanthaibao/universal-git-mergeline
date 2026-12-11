@@ -295,9 +295,9 @@ h1, h2, p { margin: 0; }
 
 /* Reviews */
 .screen-title { margin: 0 8px 0 4px; font: 600 14px/28px var(--font-ui); }
-.filter { display: flex; flex-direction: column; gap: 2px; }
-.filter span { font: 500 11px/1.3 var(--font-ui); color: var(--ink-faint); }
-.filter select { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--pop); font: inherit; color: inherit; }
+/* The inbox's own header holds its two filters in one row. */
+.inbox-head { display: flex; gap: 6px; padding: 8px; border-bottom: 1px solid var(--rule); }
+.inbox-head select { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--rule); border-radius: 6px; background: var(--pop); font: 12px var(--font-ui); color: var(--ink); }
 .reviews { display: flex; flex: 1; min-height: 0; }
 .inbox { display: flex; flex-direction: column; width: 380px; flex: none; background: var(--paper-sunk); border-right: 1px solid var(--rule); }
 .inbox-list { flex: 1; overflow-y: auto; padding: 8px; }
