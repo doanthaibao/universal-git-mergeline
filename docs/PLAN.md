@@ -1,4 +1,4 @@
-# Universal Git Mergeline: plan
+# Universal Git Desktop: plan
 
 ## Goal
 

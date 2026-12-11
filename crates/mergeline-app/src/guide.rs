@@ -24,7 +24,7 @@ pub const GUIDE: &[Section] = &[
         title: "Getting started",
         parts: &[
             Part::Text(
-                "Universal Git Mergeline does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub and GitLab.",
+                "Universal Git Desktop does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub and GitLab.",
             ),
             Part::Steps(&[
                 "Choose File > Open Repository (⌘O) and pick a folder that holds a Git repository. Any folder inside the repository works.",
@@ -226,7 +226,7 @@ pub const GUIDE: &[Section] = &[
 #[cfg(test)]
 fn markdown() -> String {
     let mut out = String::from(
-        "# Universal Git Mergeline: user guide\n\nThis is the guide the app shows under Help > User Guide. \
+        "# Universal Git Desktop: user guide\n\nThis is the guide the app shows under Help > User Guide. \
          The keyboard shortcuts are listed in the app under Settings, and in the README.\n",
     );
     for section in GUIDE {

@@ -1,6 +1,12 @@
 # Changelog
 
-What changed in each version of Universal Git Mergeline. The section for a
+## Unreleased
+
+- Renamed to Universal Git Desktop, from Universal Git Mergeline. Settings,
+  recent repositories and viewed marks carry over from either earlier
+  folder.
+
+What changed in each version of Universal Git Desktop. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 

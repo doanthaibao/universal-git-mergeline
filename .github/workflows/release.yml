@@ -41,4 +41,4 @@ jobs:
           awk -v heading="## $version" '$0 ~ "^## " { on = (index($0, heading) == 1) ; next } on' CHANGELOG.md > notes.md
           test -s notes.md || { echo "CHANGELOG.md has no section for $version" >&2; exit 1; }
           gh release create "$GITHUB_REF_NAME" target/bundle/*.dmg --draft \
-            --title "Universal Git Mergeline $GITHUB_REF_NAME" --notes-file notes.md
+            --title "Universal Git Desktop $GITHUB_REF_NAME" --notes-file notes.md

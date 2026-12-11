@@ -1,10 +1,10 @@
-# Universal Git Mergeline
+# Universal Git Desktop
 
 A native Git client written in Rust: local Git work and merge/pull request
 review on GitHub and GitLab in one window. macOS first; Windows and Linux
-follow. "Mergeline" for short.
+follow.
 
-[![ci](https://github.com/doanthaibao/universal-git-mergeline/actions/workflows/ci.yml/badge.svg)](https://github.com/doanthaibao/universal-git-mergeline/actions/workflows/ci.yml)
+[![ci](https://github.com/doanthaibao/universal-git-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/doanthaibao/universal-git-desktop/actions/workflows/ci.yml)
 
 ![Staging changes in the dark theme](docs/screenshots/changes.png)
 
@@ -14,7 +14,7 @@ next. Licensed under the [MIT License](LICENSE).
 ## Get the app
 
 Download the `.dmg` from the
-[latest release](https://github.com/doanthaibao/universal-git-mergeline/releases/latest),
+[latest release](https://github.com/doanthaibao/universal-git-desktop/releases/latest),
 open it, and drag the app to Applications. The app is ad-hoc signed and not
 notarised, so the first time you start it, right-click the app and choose
 Open.
@@ -23,7 +23,7 @@ Or build it yourself:
 
 ```sh
 scripts/bundle.sh --universal
-open "target/bundle/Universal Git Mergeline.app"
+open "target/bundle/Universal Git Desktop.app"
 ```
 
 This builds the app and a `.dmg` for Apple silicon and Intel.

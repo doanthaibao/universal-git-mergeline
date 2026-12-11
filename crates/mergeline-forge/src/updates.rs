@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde::Deserialize;
 
 /// The repository whose releases are the app's updates.
-pub const RELEASE_REPO: &str = "doanthaibao/universal-git-mergeline";
+pub const RELEASE_REPO: &str = "doanthaibao/universal-git-desktop";
 
 /// A published release.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -5,7 +5,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-# MERGELINE_BIN checks another build, such as the one inside Mergeline.app.
+# MERGELINE_BIN checks another build, such as the one inside the app bundle.
 if [[ -z "${MERGELINE_BIN:-}" ]]; then
   cargo build --release -p mergeline-app
   MERGELINE_BIN="$PWD/target/release/mergeline"

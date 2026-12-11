@@ -234,13 +234,13 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length else b""
         body = json.loads(raw) if raw else {}
-        if parsed.path == "/gh/repos/doanthaibao/universal-git-mergeline/releases/latest":
+        if parsed.path == "/gh/repos/doanthaibao/universal-git-desktop/releases/latest":
             # The update check signs in to nothing.
             result, status = {
                 "tag_name": "v99.0.0", "body": "- A newer version, for the test.",
                 "html_url": "https://example.test/releases/v99.0.0",
                 "assets": [{"name": "notes.txt", "browser_download_url": "https://example.test/notes.txt"},
-                           {"name": "Universal-Git-Mergeline-99.0.0-universal.dmg",
+                           {"name": "Universal-Git-Desktop-99.0.0-universal.dmg",
                             "browser_download_url": "https://example.test/app.dmg"}],
             }, 200
         elif self.headers.get("Authorization") != "Bearer mock-token":

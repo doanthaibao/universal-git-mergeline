@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds "Universal Git Mergeline.app" and a .dmg holding it, in target/bundle/.
+# Builds "Universal Git Desktop.app" and a .dmg holding it, in target/bundle/.
 #
 # The app is ad-hoc signed: it runs on this Mac, and on another Mac after the
 # user allows it once (right-click, Open). It is not notarised.
@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
 out="target/bundle"
-name="Universal Git Mergeline"
+name="Universal Git Desktop"
 app="$out/$name.app"
 
 if [[ "${1:-}" == "--universal" ]]; then
@@ -34,7 +34,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$binary" "$app/Contents/MacOS/mergeline"
 
 # The icon in every size macOS asks for.
-iconset="$out/Mergeline.iconset"
+iconset="$out/Desktop.iconset"
 mkdir -p "$iconset"
 for size in 16 32 128 256 512; do
   sips -z "$size" "$size" crates/mergeline-app/assets/icon.png \
@@ -42,7 +42,7 @@ for size in 16 32 128 256 512; do
   sips -z "$((size * 2))" "$((size * 2))" crates/mergeline-app/assets/icon.png \
     --out "$iconset/icon_${size}x${size}@2x.png" > /dev/null
 done
-iconutil -c icns "$iconset" -o "$app/Contents/Resources/Mergeline.icns"
+iconutil -c icns "$iconset" -o "$app/Contents/Resources/Desktop.icns"
 rm -rf "$iconset"
 
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -52,9 +52,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <dict>
   <key>CFBundleName</key><string>$name</string>
   <key>CFBundleDisplayName</key><string>$name</string>
-  <key>CFBundleIdentifier</key><string>com.doanthaibao.universal-git-mergeline</string>
+  <key>CFBundleIdentifier</key><string>com.doanthaibao.universal-git-desktop</string>
   <key>CFBundleExecutable</key><string>mergeline</string>
-  <key>CFBundleIconFile</key><string>Mergeline</string>
+  <key>CFBundleIconFile</key><string>Desktop</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>

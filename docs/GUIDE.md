@@ -1,10 +1,10 @@
-# Universal Git Mergeline: user guide
+# Universal Git Desktop: user guide
 
 This is the guide the app shows under Help > User Guide. The keyboard shortcuts are listed in the app under Settings, and in the README.
 
 ## Getting started
 
-Universal Git Mergeline does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub and GitLab.
+Universal Git Desktop does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub and GitLab.
 
 1. Choose File > Open Repository (⌘O) and pick a folder that holds a Git repository. Any folder inside the repository works.
 2. The Changes tab lists what you have edited. Select a file to see its changes.

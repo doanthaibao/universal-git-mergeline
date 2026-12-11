@@ -7,7 +7,7 @@ use dioxus::desktop::muda::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use crate::platform::APP_NAME;
 
 /// Where the project lives, for the Help menu.
-pub const PROJECT_URL: &str = "https://github.com/doanthaibao/universal-git-mergeline";
+pub const PROJECT_URL: &str = "https://github.com/doanthaibao/universal-git-desktop";
 
 /// The app's own menu items: id, title, and shortcut.
 pub const ITEMS: &[(&str, &str, Option<&str>)] = &[
