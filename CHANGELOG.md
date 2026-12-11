@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - Renamed to Universal Git Desktop, from Universal Git Mergeline. Settings,
   recent repositories and viewed marks carry over from either earlier
