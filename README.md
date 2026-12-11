@@ -6,7 +6,9 @@ follow. "Mergeline" for short.
 
 [![ci](https://github.com/doanthaibao/universal-git-mergeline/actions/workflows/ci.yml/badge.svg)](https://github.com/doanthaibao/universal-git-mergeline/actions/workflows/ci.yml)
 
-Status: version 0.1, macOS. See [docs/PLAN.md](docs/PLAN.md) for what comes
+![Staging changes in the dark theme](docs/screenshots/changes.png)
+
+Status: version 0.4, macOS. See [docs/PLAN.md](docs/PLAN.md) for what comes
 next. Licensed under the [MIT License](LICENSE).
 
 ## Get the app
@@ -35,6 +37,11 @@ cargo run --release -p mergeline-app -- ~/code/project
 
 ## What works today
 
+![Home in the light theme](docs/screenshots/home.png)
+
+- Get around from the icon rail on the left: Home with your recent
+  repositories, the open repository, your reviews, then Help, Settings and
+  your account at the bottom.
 - Open a repository; recent ones are remembered.
 - See staged and unstaged files, with a syntax-highlighted diff of each.
 - Stage, unstage and discard by file or by single hunk. Anything that cannot
@@ -43,21 +50,34 @@ cargo run --release -p mergeline-app -- ~/code/project
 - Switch, create and delete branches.
 - Browse history and see what each commit changed.
 - Fetch, pull and push, with Git's progress and its own words when it fails.
+- Open the repository in your editor or terminal app, chosen in Settings.
+
+![The review inbox in the dark theme](docs/screenshots/reviews.png)
+
 - Reviews: one list of the open pull and merge requests that involve you on
   GitHub and GitLab, filtered by review state and by author.
-- Open a request to read its description, commits, checks and conversation,
-  and its diff, without cloning the repository.
+- A notification when a new request names you as reviewer; the count shows
+  on the rail until you look.
+- Open a request to read its description, commits, checks and conversation —
+  formatted, not raw Markdown — and its diff, without cloning the
+  repository.
 - Comment on a request or on a line of its diff, reply in a thread, resolve
   a thread, approve, take an approval back, and (on GitHub) ask for changes.
 - Narrow a request's diff to what changed since an earlier point: a stored
   version on GitLab (one per push), an earlier commit on GitHub.
 - Mark files of a request as viewed. A file whose diff changes afterwards
   shows as unviewed again. The marks are kept on this Mac only.
+
+![Settings in the light theme](docs/screenshots/settings.png)
+
+- Settings (⌘,) is a full page with a search box: appearance and text size,
+  notifications, syntax and tab width, your editor and terminal, accounts,
+  updates and more.
+- Light and dark themes, following the system or chosen in Settings.
 - Checks for a newer version when it starts, shows what changed and
-  downloads it. Can be turned off in Settings.
-- A user guide in the app (Help, or ⌘/) and in [docs/GUIDE.md](docs/GUIDE.md).
-- Light and dark themes, following the system or chosen in Settings (⌘,),
-  which also lists every shortcut.
+  downloads it. Can be turned off.
+- A user guide in the app (Help, or ⌘/) and in
+  [docs/GUIDE.md](docs/GUIDE.md).
 
 ## Signing in to GitHub and GitLab
 
@@ -79,11 +99,14 @@ under Settings > Accounts, then press "Sign in…" on its row.
 | Where | Key | Does |
 |---|---|---|
 | Anywhere | ⌘O | Open a repository |
-| | ⌘R | Re-read the repository |
+| | ⌘R | Re-read the repository, or the review inbox |
 | | ⌘1 / ⌘2 | Changes / History |
 | | ⌘3 | Reviews |
-| | ⌘, | Settings |
 | | ⌘B | Branch menu |
+| | ⇧⌘E / ⇧⌘T | Open in your editor / terminal |
+| | ⌘, | Settings |
+| | ⌘/ | User guide |
+| | Esc | Close a dialog or menu; leave Reviews |
 | File list | ↑ ↓ | Select a file |
 | | Enter | Stage or unstage it |
 | | Delete | Discard its changes (asks first) |
@@ -93,8 +116,7 @@ under Settings > Accounts, then press "Sign in…" on its row.
 | | s | Stage or unstage the hunk under the cursor |
 | | d | Discard that hunk (asks first) |
 | Branch menu | ↑ ↓, Enter | Pick a branch; a new name creates one |
-| Reviews | ↑ ↓ | Select a request |
-| | Esc | Leave Reviews, Settings or Help |
+| History, Reviews | ↑ ↓ | Select a commit or a request |
 | Request diff | c | Comment on the line under the cursor |
 | | v | Mark the file under the cursor as viewed, or clear the mark |
 | Comment box | ⌘↩ | Send |
@@ -117,6 +139,9 @@ under Settings > Accounts, then press "Sign in…" on its row.
   comparison always runs to the request's current head.
 - GitHub has no "unapprove": taking an approval back dismisses it, which
   GitHub allows only with write access to the repository.
+- Notifications arrive only while the app is running, and macOS lists them
+  under Script Editor rather than the app's name.
+- The account button's "sync settings" row is a promise, not yet a feature.
 - The inbox reads up to 100 requests per GitHub search and 1,000 per GitLab
   list.
 - Built and run on macOS only so far.
@@ -133,13 +158,15 @@ scripts/check_contrast.py  # both themes' text colours meet WCAG AA on their bac
 cargo test -p mergeline-forge --test live -- --ignored --nocapture
 ```
 
-## Where it is going (v0.1)
+## Where it is going
 
-- Open a repository, see what changed, stage by file or hunk, commit.
-- Branches, history, fetch, pull and push.
-- A review inbox across repositories for GitHub and GitLab, filtered by review
-  state and by author.
-- Review a merge/pull request in the app: read the diff, comment, approve.
+- Sign in by pasting a token, kept in the Keychain, as an alternative to
+  the forge tools.
+- Bitbucket.
+- A signed and notarised build, and updates that install themselves.
+- Windows, then Linux.
+
+[docs/PLAN.md](docs/PLAN.md) has the reasoning and the detail.
 
 ## Stack
 
@@ -147,3 +174,5 @@ cargo test -p mergeline-forge --test live -- --ignored --nocapture
 - Interface: [Dioxus](https://dioxuslabs.com) on desktop. Components are written in
   Rust and rendered as HTML and CSS in the system webview.
 - Git: the system `git` binary, driven through a typed command layer.
+- Icons: [Tabler Icons](https://tabler.io/icons) (MIT); see
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

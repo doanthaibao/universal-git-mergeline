@@ -123,10 +123,11 @@ How M4 and M5 turned out differently from the plan above:
   cloned. The offer to clone a repository that is not on disk is dropped;
   "Open on GitHub/GitLab" remains.
 - Sign-in comes from `gh` and `glab` (or `GITHUB_TOKEN` / `GITLAB_TOKEN`).
-  Adding a token by hand, kept in the Keychain, and hosts other than
-  github.com and gitlab.com are left for later.
-- Also left for later: rendering Markdown, requesting changes, resolving
-  threads, and a review summary sent together with its line comments.
+  Adding a token by hand, kept in the Keychain, is left for later.
+- Since done: Markdown in descriptions and comments, requesting changes on
+  GitHub, resolving and reopening threads, and company hosts (self-managed
+  GitLab, GitHub Enterprise). Still open: a review summary sent together
+  with its line comments.
 
 - Request view: description, commits, checks summary.
 - Files changed, using the same diff view as local changes.
@@ -150,11 +151,31 @@ it on a version tag.
   is stored with a fingerprint of the file's diff, so later changes to the
   file clear it. Marks are local; they are not synced with GitHub's own.
 
-### After v0.1
+### After v0.1, built so far (through v0.4)
 
+- Settings as a full page with a left panel and a search box: launch
+  behaviour, text size and density, syntax and tab width, editor and
+  terminal integration, notifications, accounts, updates.
+- Help as a page of the same shape, one source for the in-app guide and
+  `docs/GUIDE.md`; a macOS menu bar.
+- Notifications when a new request names the user as reviewer, with a count
+  on the rail. Only while the app runs; macOS shows them under Script
+  Editor, which a native notification library would fix.
+- An update check against the GitHub releases, with the release notes and
+  the download, and a release workflow that reads the changelog.
+- The interface redrawn neutral: one grey family, one blue accent, the
+  system typeface, an icon rail on the left edge, and a new icon drawn by
+  `scripts/icon.py`. The rail's account button carries the future
+  settings-sync row, as interface only.
+
+### Still to come
+
+- Sign in by pasting a token, kept in the Keychain.
+- Native notifications under the app's own name.
+- A signed, notarised build (needs a paid Apple Developer account) and
+  updates that install themselves.
 - Bitbucket.
 - Windows, then Linux.
-- In-app updates and a signed, notarised macOS build.
 
 ## Testing
 
@@ -184,5 +205,5 @@ it on a version tag.
 - [x] Make the repository public.
 - [x] CI builds the macOS app on every push.
 - [ ] Check the name against trademarks; register a domain if wanted.
-- [ ] README screenshots, taken from this app.
+- [x] README screenshots, taken from this app (`docs/screenshots/`).
 - [ ] A signed and notarised macOS build (needs an Apple Developer account).

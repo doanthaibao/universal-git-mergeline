@@ -4,7 +4,7 @@ What changed in each version of Universal Git Mergeline. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
-## Unreleased
+## 0.4.0
 
 - New app icon: a branch merging into a line, in the interface's blue on
   graphite, replacing the warm one. It is drawn by `scripts/icon.py`.
