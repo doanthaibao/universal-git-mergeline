@@ -507,7 +507,7 @@ pub fn SettingsScreen() -> Element {
                         }
                     },
                     Section::About => rsx! {
-                        p { class: "account", "{platform::APP_NAME} {current}" }
+                        p { class: "about-name", "{platform::APP_NAME} {current}" }
                         p { class: "account", "Free software under the MIT licence." }
                         div { class: "settings-row",
                             button {
@@ -527,12 +527,15 @@ pub fn SettingsScreen() -> Element {
                                 "Report a problem"
                             }
                         }
-                        p { class: "account", "Settings and recent repositories are kept in {platform::config_path()}" }
-                        button {
-                            class: "action",
-                            "data-testid": "show-config",
-                            onclick: move |_| platform::reveal(&platform::config_path()),
-                            "Show in Finder"
+                        div { class: "settings-row",
+                            span { "Settings folder" }
+                            code { class: "config-path", title: "{platform::config_path()}", "{platform::config_path()}" }
+                            button {
+                                class: "action",
+                                "data-testid": "show-config",
+                                onclick: move |_| platform::reveal(&platform::config_path()),
+                                "Show in Finder"
+                            }
                         }
                     },
                     Section::Notifications => rsx! {

@@ -6,6 +6,8 @@ update.
 
 ## Unreleased
 
+- New app icon: a branch merging into a line, in the interface's blue on
+  graphite, replacing the warm one. It is drawn by `scripts/icon.py`.
 - The two filters in Reviews moved into the request list's own header, side
   by side, so the top bar is a single tidy row.
 - New layout: a strip of icons down the left edge replaces the buttons in the
