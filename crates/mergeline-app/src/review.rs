@@ -306,6 +306,12 @@ fn RequestView() -> Element {
                     "data-testid": "approvers",
                     "{approvers}"
                 }
+                if !detail.changes_requested_by.is_empty() {
+                    " · "
+                    span { class: "changes-text", "data-testid": "changes-requested",
+                        "Changes requested by {detail.changes_requested_by.join(\", \")}"
+                    }
+                }
             }
             div { class: "request-actions",
                 button {
@@ -420,10 +426,36 @@ fn ThreadView(thread: Thread) -> Element {
         };
         format!("{}:{}{side}", anchor.path, anchor.line)
     });
+    let state = use_context::<ReviewState>();
+    let sending = *state.sending.read();
+    let resolved = thread
+        .resolution
+        .as_ref()
+        .map(|resolution| resolution.resolved);
+    let for_toggle = thread.clone();
     rsx! {
-        article { class: "thread", "data-testid": "thread",
-            if let Some(place) = place {
-                p { class: "thread-place", "{place}" }
+        article {
+            class: if resolved == Some(true) { "thread resolved" } else { "thread" },
+            "data-testid": "thread",
+            div { class: "thread-head",
+                if let Some(place) = place {
+                    span { class: "thread-place", "{place}" }
+                }
+                if resolved == Some(true) {
+                    span { class: "tag approved", "data-testid": "resolved-tag", "Resolved" }
+                }
+                if let Some(resolved) = resolved {
+                    button {
+                        class: "mini",
+                        "data-testid": "resolve-thread",
+                        disabled: sending,
+                        onclick: move |_| {
+                            let thread = for_toggle.clone();
+                            async move { state.set_resolved(thread, !resolved).await }
+                        },
+                        if resolved { "Reopen thread" } else { "Resolve thread" }
+                    }
+                }
             }
             for (index, comment) in thread.comments.iter().enumerate() {
                 div { key: "{index}", class: "comment",
@@ -471,6 +503,18 @@ fn CommentForm(
     let sending = *state.sending.read();
     let empty = text.read().trim().is_empty();
     let to = use_signal(|| to.clone());
+    // Asking for changes is a review of the whole request, where the forge
+    // takes one, and never on a request the user wrote.
+    let can_ask = *to.read() == SendTo::Request
+        && state.detail.read().as_ref().is_some_and(|detail| {
+            detail.request.id.kind.has_change_requests() && !detail.request.created_by_me
+        });
+    let ask = move || async move {
+        let body = text.peek().trim().to_string();
+        if !body.is_empty() && state.request_changes(body).await {
+            text.set(String::new());
+        }
+    };
     let submit = move || async move {
         let body = text.peek().trim().to_string();
         if body.is_empty() {
@@ -514,6 +558,17 @@ fn CommentForm(
                 disabled: empty || sending,
                 title: "Send (⌘↩)",
                 if sending { "Sending…" } else { "Send" }
+            }
+            if can_ask {
+                button {
+                    class: "action",
+                    r#type: "button",
+                    "data-testid": "{testid}-changes",
+                    disabled: empty || sending,
+                    title: "Send this text as a review that asks for changes",
+                    onclick: move |_| async move { ask().await },
+                    "Request changes"
+                }
             }
         }
     }

@@ -72,6 +72,9 @@ Select a request to open it. Nothing is downloaded to your Mac: the diff comes f
 - Conversation shows the description, commits, checks and comments, with a box to add a comment.
 - Files shows the diff. Click a line or move to it with the arrow keys; the panel below shows that line's comments and a box to add one. Press c to jump to the box.
 - "Approve" approves the request; the button then reads "Revoke my approval". GitHub does not let you approve your own pull request.
+- On GitHub, "Request changes" beside Send turns what you typed into a review that asks for changes. It is not offered on your own pull request, or on GitLab.
+- "Resolve thread" on a line comment marks it settled; "Reopen thread" undoes that.
+- Descriptions and comments are shown formatted. Links open in your browser. Images are not loaded; each appears as a link to the image.
 - "Open on GitHub" or "Open on GitLab" shows the request in your browser for anything the app does not do, such as merging.
 
 Approvals and comments are sent to the forge straight away and are visible to everyone who can see the request.

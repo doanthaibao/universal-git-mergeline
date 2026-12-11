@@ -6,6 +6,9 @@ update.
 
 ## Unreleased
 
+- Threads on a line can be resolved and reopened, on GitHub and GitLab.
+- On GitHub, "Request changes" sends what you typed as a review that asks
+  for changes, and the request shows who asked.
 - Descriptions and comments are shown as formatted text: headings, lists,
   tables, code and links. Links open in your browser. Images are not loaded;
   each is a link to the image.

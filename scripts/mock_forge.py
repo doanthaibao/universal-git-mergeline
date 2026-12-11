@@ -45,6 +45,7 @@ state = {
         {"id": 100, "user": {"login": "bob"}, "body": "Rename this?", "created_at": NOW,
          "path": "src/a.rs", "line": 2, "original_line": 2, "side": "RIGHT", "in_reply_to_id": None}
     ],
+    "gh_resolved": False,
     "gl_approved": True,
     "gl_discussions": [
         {"id": "d1", "individual_note": True, "notes": [
@@ -105,10 +106,20 @@ def github(method, path, query, body, accept):
                  "author": {"login": "ada"}}]
     if path == f"/repos/acme/app/compare/{FIRST}...{SHA}":
         return GH_COMPARE
+    if path == "/graphql" and method == "POST":
+        if "unresolveReviewThread" in body["query"]:
+            state["gh_resolved"] = False
+        elif "resolveReviewThread" in body["query"]:
+            state["gh_resolved"] = True
+        return {"data": {"repository": {"pullRequest": {"reviewThreads": {"nodes": [
+            {"id": "T_100", "isResolved": state["gh_resolved"],
+             "comments": {"nodes": [{"databaseId": 100}]}}]}}}}}
     if path == pull + "/reviews":
         if method == "POST":
+            asked = body.get("event") == "REQUEST_CHANGES"
             state["gh_reviews"].append({"id": next_id(), "user": {"login": "me"},
-                                        "state": "APPROVED", "body": "", "submitted_at": NOW})
+                                        "state": "CHANGES_REQUESTED" if asked else "APPROVED",
+                                        "body": body.get("body", ""), "submitted_at": NOW})
             return {}
         return state["gh_reviews"]
     if method == "PUT" and path.startswith(pull + "/reviews/") and path.endswith("/dismissals"):
@@ -197,9 +208,16 @@ def gitlab(method, path, query, body):
         if method == "POST":
             state["gl_discussions"].append({"id": f"d{next_id()}", "individual_note": False, "notes": [
                 {"author": {"username": "me"}, "body": body["body"], "created_at": NOW,
-                 "system": False, "position": body["position"]}]})
+                 "system": False, "position": body["position"],
+                 "resolvable": True, "resolved": False}]})
             return {}
         return state["gl_discussions"]
+    if method == "PUT" and path.startswith(mr + "/discussions/"):
+        wanted = path.split("/")[-1]
+        thread = next(d for d in state["gl_discussions"] if d["id"] == wanted)
+        for note in thread["notes"]:
+            note["resolved"] = body["resolved"]
+        return {}
     if method == "POST" and path.startswith(mr + "/discussions/") and path.endswith("/notes"):
         wanted = path.split("/")[-2]
         thread = next(d for d in state["gl_discussions"] if d["id"] == wanted)

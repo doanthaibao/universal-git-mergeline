@@ -167,6 +167,14 @@ pub trait Forge: Send + Sync {
     /// Replies in a thread for which [`Thread::can_reply`] is set.
     fn reply(&self, id: &RequestId, thread: &Thread, body: &str) -> ForgeResult<()>;
 
+    /// Marks a thread settled, or reopens it. For a thread that has a
+    /// [`Thread::resolution`].
+    fn set_resolved(&self, id: &RequestId, thread: &Thread, resolved: bool) -> ForgeResult<()>;
+
+    /// Sends a review that asks for changes, with `body` saying which. Only
+    /// where [`ForgeKind::has_change_requests`] holds.
+    fn request_changes(&self, id: &RequestId, body: &str) -> ForgeResult<()>;
+
     fn approve(&self, id: &RequestId) -> ForgeResult<()>;
 
     fn revoke_approval(&self, id: &RequestId) -> ForgeResult<()>;

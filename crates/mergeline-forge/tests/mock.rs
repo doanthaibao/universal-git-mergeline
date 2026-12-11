@@ -830,3 +830,178 @@ fn review_requests_are_the_requests_that_name_the_user_as_reviewer() {
     assert_eq!(labels, ["group/sub/app!2", "group/sub/app!3"]);
     assert!(requests.iter().all(|r| !r.created_by_me));
 }
+
+// ---- Resolving threads and asking for changes ---------------------------------
+
+#[test]
+fn github_threads_carry_their_resolved_state_and_can_be_resolved() {
+    let mut routes = github_routes();
+    routes.push((
+        "POST /graphql",
+        200,
+        json!({ "data": { "repository": { "pullRequest": { "reviewThreads": { "nodes": [
+            { "id": "T_one", "isResolved": true, "comments": { "nodes": [{ "databaseId": 100 }] } },
+            { "id": "T_gone", "isResolved": false, "comments": { "nodes": [] } }
+        ] } } } } })
+        .to_string(),
+    ));
+    let server = Server::start(routes);
+    let forge = GitHub::new(&server.base, "example.test", "t");
+    let request = id(ForgeKind::GitHub, "acme/app", 7);
+    let threads = forge.threads(&request).unwrap();
+    let asked = server.last("POST", "/graphql").body;
+    assert_eq!(
+        asked["variables"],
+        json!({ "owner": "acme", "name": "app", "number": 7 })
+    );
+
+    let by_id = |wanted: &str| threads.iter().find(|t| t.id == wanted).unwrap();
+    let resolution = by_id("100")
+        .resolution
+        .clone()
+        .expect("the thread GraphQL knows");
+    assert_eq!(
+        (resolution.id.as_str(), resolution.resolved),
+        ("T_one", true)
+    );
+    assert_eq!(
+        by_id("102").resolution,
+        None,
+        "a thread GraphQL did not list"
+    );
+    assert_eq!(by_id("issue-1").resolution, None, "a plain comment");
+
+    forge.set_resolved(&request, by_id("100"), false).unwrap();
+    let sent = server.last("POST", "/graphql").body;
+    assert!(
+        sent["query"]
+            .as_str()
+            .unwrap()
+            .contains("unresolveReviewThread")
+    );
+    assert_eq!(sent["variables"], json!({ "id": "T_one" }));
+    forge.set_resolved(&request, by_id("100"), true).unwrap();
+    let sent = server.last("POST", "/graphql").body;
+    assert!(
+        sent["query"]
+            .as_str()
+            .unwrap()
+            .contains(" resolveReviewThread")
+    );
+    assert!(
+        forge
+            .set_resolved(&request, by_id("issue-1"), true)
+            .is_err()
+    );
+}
+
+#[test]
+fn github_threads_still_load_when_graphql_does_not_answer() {
+    let server = Server::start(github_routes());
+    let forge = GitHub::new(&server.base, "example.test", "t");
+    let threads = forge
+        .threads(&id(ForgeKind::GitHub, "acme/app", 7))
+        .unwrap();
+    assert_eq!(threads.len(), 4);
+    assert!(threads.iter().all(|t| t.resolution.is_none()));
+}
+
+#[test]
+fn a_graphql_refusal_is_an_error_with_githubs_reason() {
+    let mut routes = github_routes();
+    routes.push((
+        "POST /graphql",
+        200,
+        json!({ "data": null, "errors": [{ "message": "Resource not accessible by personal access token" }] })
+            .to_string(),
+    ));
+    let server = Server::start(routes);
+    let forge = GitHub::new(&server.base, "example.test", "t");
+    let thread = mergeline_core::review::Thread {
+        id: "100".into(),
+        anchor: None,
+        comments: Vec::new(),
+        can_reply: true,
+        resolution: Some(mergeline_core::review::Resolution {
+            id: "T_one".into(),
+            resolved: false,
+        }),
+    };
+    let err = forge
+        .set_resolved(&id(ForgeKind::GitHub, "acme/app", 7), &thread, true)
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "Resource not accessible by personal access token."
+    );
+}
+
+#[test]
+fn github_asks_for_changes_and_reports_who_did() {
+    let mut routes = github_routes();
+    let reviews = routes
+        .iter()
+        .position(|(key, _, _)| *key == "GET /repos/acme/app/pulls/7/reviews")
+        .unwrap();
+    routes[reviews].2 = json!([
+        { "id": 41, "user": { "login": "me" }, "state": "APPROVED", "body": "", "submitted_at": "2026-01-03T00:00:00Z" },
+        { "id": 43, "user": { "login": "me" }, "state": "CHANGES_REQUESTED", "body": "Rename it.", "submitted_at": "2026-01-05T00:00:00Z" }
+    ])
+    .to_string();
+    let server = Server::start(routes);
+    let forge = GitHub::new(&server.base, "example.test", "t");
+    let request = id(ForgeKind::GitHub, "acme/app", 7);
+    let detail = forge.detail(&request).unwrap();
+    assert_eq!(detail.changes_requested_by, ["me"]);
+    assert!(
+        !detail.approved_by_me,
+        "a later request for changes replaces the approval"
+    );
+
+    forge.request_changes(&request, "Rename it.").unwrap();
+    assert_eq!(
+        server.last("POST", "/pulls/7/reviews").body,
+        json!({ "event": "REQUEST_CHANGES", "body": "Rename it." })
+    );
+}
+
+#[test]
+fn gitlab_threads_carry_their_resolved_state_and_can_be_resolved() {
+    let project = "/projects/group%2Fsub%2Fapp/merge_requests/2";
+    let leak = |text: String| -> &'static str { Box::leak(text.into_boxed_str()) };
+    let server = Server::start(vec![
+        (
+            leak(format!("GET {project}/discussions")),
+            200,
+            json!([
+                { "id": "plain", "individual_note": true, "notes": [
+                    { "author": { "username": "ada" }, "body": "Good", "created_at": "2026-01-01T00:00:00Z", "system": false, "resolvable": false } ] },
+                { "id": "open", "individual_note": false, "notes": [
+                    { "author": { "username": "bob" }, "body": "Why?", "created_at": "2026-01-02T00:00:00Z", "system": false, "resolvable": true, "resolved": false } ] },
+                { "id": "done", "individual_note": false, "notes": [
+                    { "author": { "username": "bob" }, "body": "Fixed?", "created_at": "2026-01-03T00:00:00Z", "system": false, "resolvable": true, "resolved": true } ] }
+            ])
+            .to_string(),
+        ),
+        (leak(format!("PUT {project}/discussions/open")), 200, "{}".to_string()),
+    ]);
+    let forge = GitLab::new(&server.base, "example.test", "t");
+    let request = id(ForgeKind::GitLab, "group/sub/app", 2);
+    let threads = forge.threads(&request).unwrap();
+    let states: Vec<_> = threads
+        .iter()
+        .map(|t| t.resolution.as_ref().map(|r| r.resolved))
+        .collect();
+    assert_eq!(states, [None, Some(false), Some(true)]);
+
+    forge.set_resolved(&request, &threads[1], true).unwrap();
+    assert_eq!(
+        server.last("PUT", "/discussions/open").body,
+        json!({ "resolved": true })
+    );
+    assert!(forge.set_resolved(&request, &threads[0], true).is_err());
+    assert!(
+        forge.request_changes(&request, "x").is_err(),
+        "not offered on GitLab"
+    );
+}

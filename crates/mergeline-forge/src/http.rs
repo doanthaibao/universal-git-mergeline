@@ -163,6 +163,11 @@ impl Http {
         self.send("POST", path, None, body).map(drop)
     }
 
+    /// Posts `body` and reads the answer.
+    pub fn post_json<T: DeserializeOwned>(&self, path: &str, body: &Value) -> ForgeResult<T> {
+        Self::decode(&self.send("POST", path, None, Some(body))?)
+    }
+
     pub fn put(&self, path: &str, body: &Value) -> ForgeResult<()> {
         self.send("PUT", path, None, Some(body)).map(drop)
     }

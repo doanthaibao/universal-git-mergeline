@@ -640,6 +640,35 @@ impl ReviewState {
         .await
     }
 
+    /// Marks a thread settled, or reopens it.
+    pub async fn set_resolved(self, thread: Thread, resolved: bool) {
+        let Some(id) = self.selected.peek().clone() else {
+            return;
+        };
+        let done = if resolved {
+            "Thread resolved."
+        } else {
+            "Thread reopened."
+        };
+        self.send(done, "The thread was not changed", move |forge| {
+            forge.set_resolved(&id, &thread, resolved)
+        })
+        .await;
+    }
+
+    /// Sends a review that asks for changes. Returns whether it was sent.
+    pub async fn request_changes(self, body: String) -> bool {
+        let Some(id) = self.selected.peek().clone() else {
+            return false;
+        };
+        self.send(
+            "Changes requested.",
+            "The review was not sent",
+            move |forge| forge.request_changes(&id, &body),
+        )
+        .await
+    }
+
     pub async fn reply(self, thread: Thread, body: String) -> bool {
         let Some(id) = self.selected.peek().clone() else {
             return false;
@@ -800,6 +829,7 @@ rename to new.rs
             }),
             comments: Vec::new(),
             can_reply: true,
+            resolution: None,
         };
         let threads = [
             thread("new.rs", 6, Side::New),

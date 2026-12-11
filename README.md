@@ -47,8 +47,8 @@ cargo run --release -p mergeline-app -- ~/code/project
   GitHub and GitLab, filtered by review state and by author.
 - Open a request to read its description, commits, checks and conversation,
   and its diff, without cloning the repository.
-- Comment on a request or on a line of its diff, reply in a thread, approve,
-  and take an approval back.
+- Comment on a request or on a line of its diff, reply in a thread, resolve
+  a thread, approve, take an approval back, and (on GitHub) ask for changes.
 - Narrow a request's diff to what changed since an earlier point: a stored
   version on GitLab (one per push), an earlier commit on GitHub.
 - Mark files of a request as viewed. A file whose diff changes afterwards
@@ -106,10 +106,10 @@ are checked for now.
 - Conflicted files are listed, but there is no conflict resolution view.
 - Git is never given a terminal, so it cannot ask for a password or
   passphrase. Remotes need a credential helper or an SSH agent.
-- Descriptions and comments are shown as plain text; Markdown is not
-  rendered yet.
-- A review can approve or comment. Requesting changes, resolving threads,
-  editing and deleting comments, and merging are done on the forge.
+- Images in descriptions and comments are not loaded; each is shown as a
+  link. Loading one would tell its server who is reading.
+- Asking for changes works on GitHub only. Editing and deleting comments,
+  and merging, are done on the forge.
 - While a diff is compared with an earlier version, comments and viewed
   marks are set aside; they belong to the request's whole diff. The
   comparison always runs to the request's current head.

@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 use mergeline_core::diff::DiffFile;
 use mergeline_core::review::{
     Anchor, Checks, Comment, ForgeKind, LineTarget, Request, RequestCommit, RequestDetail,
-    RequestId, Side, Thread, Version, parse_timestamp,
+    RequestId, Resolution, Side, Thread, Version, parse_timestamp,
 };
 use mergeline_core::unified;
 use serde::Deserialize;
@@ -218,6 +218,59 @@ impl GitHub {
         }
     }
 
+    /// Runs a GraphQL query or mutation. GraphQL answers 200 even when it
+    /// refuses, with the reason in `errors`.
+    fn graphql(&self, query: &str, variables: serde_json::Value) -> ForgeResult<serde_json::Value> {
+        let answer: serde_json::Value = self.http.post_json(
+            "graphql",
+            &json!({ "query": query, "variables": variables }),
+        )?;
+        let refused = answer
+            .get("errors")
+            .and_then(|errors| errors.as_array())
+            .and_then(|errors| errors.first())
+            .and_then(|error| error.get("message"))
+            .and_then(|message| message.as_str());
+        match refused {
+            Some(message) => Err(ForgeError::Api {
+                status: 422,
+                message: message.to_string(),
+            }),
+            None => Ok(answer),
+        }
+    }
+
+    /// For each line-comment thread of a pull request, keyed by the id of the
+    /// comment that started it: the thread's GraphQL id and whether it is resolved.
+    fn thread_states(&self, id: &RequestId) -> ForgeResult<HashMap<u64, (String, bool)>> {
+        let (owner, name) = id
+            .repo
+            .split_once('/')
+            .ok_or_else(|| ForgeError::Unexpected {
+                detail: format!("{} is not an owner/name pair", id.repo),
+            })?;
+        let answer = self.graphql(
+            "query($owner: String!, $name: String!, $number: Int!) { \
+             repository(owner: $owner, name: $name) { pullRequest(number: $number) { \
+             reviewThreads(first: 100) { nodes { id isResolved \
+             comments(first: 1) { nodes { databaseId } } } } } } }",
+            json!({ "owner": owner, "name": name, "number": id.number }),
+        )?;
+        let nodes = answer
+            .pointer("/data/repository/pullRequest/reviewThreads/nodes")
+            .and_then(|nodes| nodes.as_array())
+            .cloned()
+            .unwrap_or_default();
+        Ok(nodes
+            .iter()
+            .filter_map(|node| {
+                let root = node.pointer("/comments/nodes/0/databaseId")?.as_u64()?;
+                let thread = node.get("id")?.as_str()?.to_string();
+                Some((root, (thread, node.get("isResolved")?.as_bool()?)))
+            })
+            .collect())
+    }
+
     fn pull_path(id: &RequestId) -> String {
         format!("repos/{}/pulls/{}", id.repo, id.number)
     }
@@ -315,6 +368,12 @@ impl Forge for GitHub {
             .map(|(login, _)| login.clone())
             .collect();
         approvers.sort();
+        let mut changes_requested_by: Vec<String> = verdicts
+            .iter()
+            .filter(|(_, (state, _))| *state == "CHANGES_REQUESTED")
+            .map(|(login, _)| login.clone())
+            .collect();
+        changes_requested_by.sort();
         let reviewed_by_me = reviews.iter().any(|review| {
             review
                 .user
@@ -362,6 +421,7 @@ impl Forge for GitHub {
                 .collect(),
             approved_by_me: approvers.contains(&viewer),
             approvers,
+            changes_requested_by,
         })
     }
 
@@ -427,6 +487,7 @@ impl Forge for GitHub {
                     created: time(&comment.created_at),
                 }],
                 can_reply: false,
+                resolution: None,
             });
         }
         // A review's summary is shown as a comment; one without text is only
@@ -445,6 +506,7 @@ impl Forge for GitHub {
                     created: review.submitted_at.as_deref().map_or(0, time),
                 }],
                 can_reply: false,
+                resolution: None,
             });
         }
         // Line comments: a reply names the comment that started its thread.
@@ -476,12 +538,50 @@ impl Forge for GitHub {
                         }),
                         comments: vec![entry],
                         can_reply: true,
+                        resolution: None,
                     });
                 }
             }
         }
+        // Whether a thread is resolved is known only to the GraphQL API. Without
+        // an answer the threads are still shown, just not as resolvable.
+        let states = self.thread_states(id).unwrap_or_default();
+        for (root, index) in by_root {
+            if let Some((node, resolved)) = states.get(&root) {
+                threads[index].resolution = Some(Resolution {
+                    id: node.clone(),
+                    resolved: *resolved,
+                });
+            }
+        }
         threads.sort_by_key(|thread| thread.comments.first().map_or(0, |c| c.created));
         Ok(threads)
+    }
+
+    fn set_resolved(&self, _id: &RequestId, thread: &Thread, resolved: bool) -> ForgeResult<()> {
+        let node = thread
+            .resolution
+            .as_ref()
+            .ok_or_else(|| ForgeError::Unexpected {
+                detail: "this thread cannot be resolved".to_string(),
+            })?;
+        let mutation = if resolved {
+            "resolveReviewThread"
+        } else {
+            "unresolveReviewThread"
+        };
+        self.graphql(
+            &format!("mutation($id: ID!) {{ {mutation}(input: {{threadId: $id}}) {{ thread {{ isResolved }} }} }}"),
+            json!({ "id": node.id }),
+        )
+        .map(drop)
+    }
+
+    fn request_changes(&self, id: &RequestId, body: &str) -> ForgeResult<()> {
+        self.http.post(
+            &format!("{}/reviews", Self::pull_path(id)),
+            Some(&json!({ "event": "REQUEST_CHANGES", "body": body })),
+        )
     }
 
     fn comment(&self, id: &RequestId, body: &str) -> ForgeResult<()> {

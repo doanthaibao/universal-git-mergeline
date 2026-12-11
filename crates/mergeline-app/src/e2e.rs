@@ -1011,6 +1011,25 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     fill("[data-testid=comment-box]", "").await?;
     report("a refused comment says what failed and why, and keeps the text");
 
+    fill("[data-testid=comment-box]", "Please rename this first.").await?;
+    click("[data-testid=comment-changes]").await?;
+    wait_for(
+        "the review sent",
+        &text_has("[data-testid=review-notice]", "Changes requested."),
+    )
+    .await?;
+    wait_for(
+        "the request to say who asked for changes",
+        &text_is("[data-testid=changes-requested]", "Changes requested by me"),
+    )
+    .await?;
+    wait_for(
+        "the review's text in the conversation",
+        &text_has("[data-testid=conversation]", "Please rename this first."),
+    )
+    .await?;
+    report("a review asking for changes is sent from the comment box on GitHub");
+
     click("[data-testid=pane-files]").await?;
     wait_for("the request's diff", &exists(".diff-window .row.added")).await?;
     wait_for(
@@ -1045,7 +1064,27 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
         &text_is(".diff-window .row.added [data-testid=thread-mark]", "3"),
     )
     .await?;
-    report("line comments show on their line; replying and commenting on a line work");
+    let toggle = "[data-testid=line-panel] [data-testid=resolve-thread]";
+    wait_for(
+        "a resolve button on the thread GitHub can resolve",
+        &text_is(toggle, "Resolve thread"),
+    )
+    .await?;
+    wait_for("and none on the thread it did not list", &count(toggle, 1)).await?;
+    click(toggle).await?;
+    wait_for(
+        "the thread marked resolved",
+        &exists("[data-testid=line-panel] [data-testid=resolved-tag]"),
+    )
+    .await?;
+    wait_for(
+        "the button now reopens it",
+        &text_is(toggle, "Reopen thread"),
+    )
+    .await?;
+    click(toggle).await?;
+    wait_for("the thread reopened", &text_is(toggle, "Resolve thread")).await?;
+    report("line comments show on their line; replying, commenting and resolving a thread work");
 
     let viewed_file = || {
         std::env::var_os("MERGELINE_CONFIG_DIR")
@@ -1161,7 +1200,38 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
         &text_is(".diff-window .row.removed [data-testid=thread-mark]", "1"),
     )
     .await?;
-    report("a comment on a removed line lands on the old side of a merge request");
+    let toggle = "[data-testid=line-panel] [data-testid=resolve-thread]";
+    click(toggle).await?;
+    wait_for(
+        "the merge request's thread marked resolved",
+        &exists("[data-testid=line-panel] [data-testid=resolved-tag]"),
+    )
+    .await?;
+    click(toggle).await?;
+    wait_for(
+        "and reopened",
+        &format!(
+            "!{}",
+            exists("[data-testid=line-panel] [data-testid=resolved-tag]")
+        ),
+    )
+    .await?;
+    click("[data-testid=pane-conversation]").await?;
+    wait_for(
+        "the merge request's comment box",
+        &exists("[data-testid=comment-send]"),
+    )
+    .await?;
+    if js("return !!document.querySelector('[data-testid=comment-changes]');").await?
+        == Value::Bool(true)
+    {
+        return Err("Request changes is offered on GitLab, where it is not supported".to_string());
+    }
+    click("[data-testid=pane-files]").await?;
+    wait_for("the diff again", &exists(".diff-window .row.removed")).await?;
+    report(
+        "a comment on a removed line lands on the old side of a merge request, and its thread resolves",
+    );
 
     let old_head = "d".repeat(40);
     wait_for(

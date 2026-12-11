@@ -23,6 +23,11 @@ impl ForgeKind {
         }
     }
 
+    /// Whether a review on this forge can ask for changes through its API.
+    pub fn has_change_requests(self) -> bool {
+        self == ForgeKind::GitHub
+    }
+
     /// The character this forge writes before a request's number.
     pub fn sigil(self) -> char {
         match self {
@@ -105,6 +110,8 @@ pub struct RequestDetail {
     pub approved_by_me: bool,
     /// Everyone whose approval currently stands.
     pub approvers: Vec<String>,
+    /// Everyone whose latest review asks for changes.
+    pub changes_requested_by: Vec<String>,
 }
 
 /// An earlier state of a request that its current state can be compared with:
@@ -153,6 +160,17 @@ pub struct Thread {
     /// Whether the forge accepts a reply to this thread. A plain comment on a
     /// request has no replies on either forge.
     pub can_reply: bool,
+    /// Whether the thread is settled. `None` for a thread that cannot be
+    /// resolved, such as a plain comment.
+    pub resolution: Option<Resolution>,
+}
+
+/// A thread's settled state, and what the forge needs to change it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Resolution {
+    /// The forge's identifier for resolving; not always the thread's `id`.
+    pub id: String,
+    pub resolved: bool,
 }
 
 /// A line of a request's diff to comment on.

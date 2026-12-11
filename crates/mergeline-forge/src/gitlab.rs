@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 use mergeline_core::diff::DiffFile;
 use mergeline_core::review::{
     Anchor, Checks, Comment, ForgeKind, LineTarget, Request, RequestCommit, RequestDetail,
-    RequestId, Side, Thread, Version, parse_timestamp,
+    RequestId, Resolution, Side, Thread, Version, parse_timestamp,
 };
 use mergeline_core::unified;
 use serde::Deserialize;
@@ -129,6 +129,10 @@ struct Note {
     system: bool,
     #[serde(default)]
     position: Option<Position>,
+    #[serde(default)]
+    resolvable: bool,
+    #[serde(default)]
+    resolved: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -318,6 +322,7 @@ impl Forge for GitLab {
                 .into_iter()
                 .map(|a| a.user.username)
                 .collect(),
+            changes_requested_by: Vec::new(),
         })
     }
 
@@ -392,7 +397,7 @@ impl Forge for GitLab {
                 }
             });
             threads.push(Thread {
-                id: discussion.id,
+                id: discussion.id.clone(),
                 anchor,
                 comments: notes
                     .iter()
@@ -403,10 +408,35 @@ impl Forge for GitLab {
                     })
                     .collect(),
                 can_reply: !discussion.individual_note,
+                resolution: first.resolvable.then(|| Resolution {
+                    id: discussion.id.clone(),
+                    resolved: first.resolved.unwrap_or(false),
+                }),
             });
         }
         threads.sort_by_key(|thread| thread.comments.first().map_or(0, |c| c.created));
         Ok(threads)
+    }
+
+    fn set_resolved(&self, id: &RequestId, thread: &Thread, resolved: bool) -> ForgeResult<()> {
+        let resolution = thread
+            .resolution
+            .as_ref()
+            .ok_or_else(|| ForgeError::Unexpected {
+                detail: "this thread cannot be resolved".to_string(),
+            })?;
+        self.http.put(
+            &format!("{}/discussions/{}", Self::request_path(id), resolution.id),
+            &json!({ "resolved": resolved }),
+        )
+    }
+
+    fn request_changes(&self, _id: &RequestId, _body: &str) -> ForgeResult<()> {
+        Err(ForgeError::Api {
+            status: 400,
+            message: "Asking for changes on GitLab is not supported yet. Leave a comment instead."
+                .to_string(),
+        })
     }
 
     fn comment(&self, id: &RequestId, body: &str) -> ForgeResult<()> {
