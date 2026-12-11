@@ -96,7 +96,7 @@ def github(method, path, query, body, accept):
     if path == pull and method == "GET":
         if "diff" in accept:
             return GH_DIFF
-        return {**gh_item(7, "ada", "Add search"), "body": "Adds a search helper.",
+        return {**gh_item(7, "ada", "Add search"), "body": "Adds a **search** helper.\n\n- [docs](https://example.test/docs)\n- <img src=x onerror=\"document.title='pwned'\">\n- [bad](javascript:document.title='pwned')",
                 "head": {"ref": "search", "sha": SHA}, "base": {"ref": "main", "sha": "b" * 40}}
     if path == pull + "/commits":
         return [{"sha": FIRST, "commit": {"message": "Start search", "author": {"name": "Ada", "date": NOW}},

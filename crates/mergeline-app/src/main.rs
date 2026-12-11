@@ -61,6 +61,9 @@ fn main() {
     let config = Config::new()
         .with_window(window)
         .with_menu(menu::build())
+        // Web and mail links open in the browser (the framework does that);
+        // nothing else may take the window away from the app.
+        .with_navigation_handler(|_| false)
         .with_background_color((0xf6, 0xf1, 0xe7, 0xff))
         .with_custom_head(head(platform::load_settings()));
     dioxus::LaunchBuilder::desktop()

@@ -4,6 +4,12 @@ What changed in each version of Universal Git Mergeline. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
+## Unreleased
+
+- Descriptions and comments are shown as formatted text: headings, lists,
+  tables, code and links. Links open in your browser. Images are not loaded;
+  each is a link to the image.
+
 ## 0.3.0
 
 - Settings is now a full page with a left panel of sections: General,

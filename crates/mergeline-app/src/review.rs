@@ -368,7 +368,7 @@ fn Conversation(detail: RequestDetail) -> Element {
                 if detail.body.trim().is_empty() {
                     p { class: "hint", "No description." }
                 } else {
-                    pre { class: "prose", "{detail.body}" }
+                    Prose { text: detail.body.clone() }
                 }
             }
             section { class: "card",
@@ -395,6 +395,19 @@ fn Conversation(detail: RequestDetail) -> Element {
     }
 }
 
+/// A description or comment, written in Markdown by someone on the forge.
+/// The renderer shows raw HTML as text, keeps only web and mail links, and
+/// loads no images, so the result is safe to place in the page.
+#[component]
+fn Prose(text: String) -> Element {
+    let html = use_memo(use_reactive!(|text| mergeline_view::markdown::to_html(
+        &text
+    )));
+    rsx! {
+        div { class: "prose md", "data-testid": "prose", dangerous_inner_html: "{html}" }
+    }
+}
+
 /// One thread: where it is attached, its comments, and a reply box when the
 /// forge allows a reply.
 #[component]
@@ -418,7 +431,7 @@ fn ThreadView(thread: Thread) -> Element {
                         b { "{comment.author}" }
                         " · {ago(now(), comment.created)}"
                     }
-                    pre { class: "prose", "{comment.body}" }
+                    Prose { text: comment.body.clone() }
                 }
             }
             if thread.can_reply {

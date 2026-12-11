@@ -917,6 +917,24 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
         &count("[data-testid=conversation] [data-testid=thread]", 2),
     )
     .await?;
+    wait_for(
+        "the description's Markdown rendered",
+        &text_is("[data-testid=prose] strong", "search"),
+    )
+    .await?;
+    wait_for("a web link kept", "document.querySelector('[data-testid=prose] a')?.getAttribute('href') === 'https://example.test/docs'").await?;
+    wait_for(
+        "only that one link",
+        &count(
+            "[data-testid=conversation] .card:first-child [data-testid=prose] a",
+            1,
+        ),
+    )
+    .await?;
+    wait_for("raw HTML shown as text, not as an element", "!document.querySelector('[data-testid=prose] img') && document.querySelector('[data-testid=prose]').textContent.includes('<img src=x')").await?;
+    if js("return document.title;").await? == Value::String("pwned".to_string()) {
+        return Err("HTML from a description ran in the page".to_string());
+    }
     report("opening a pull request shows its details, checks and conversation");
 
     wait_for(
