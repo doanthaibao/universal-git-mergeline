@@ -54,8 +54,12 @@ fn head(settings: platform::Settings) -> String {
 }
 
 fn main() {
+    let settings = platform::load_settings();
+    let dark = settings.theme == platform::Theme::Dark;
     let window = WindowBuilder::new()
         .with_title(platform::APP_NAME)
+        // The title bar is drawn by macOS; it follows the app's theme.
+        .with_theme(settings.theme.window())
         .with_inner_size(LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(LogicalSize::new(820.0, 520.0));
     let config = Config::new()
@@ -64,8 +68,13 @@ fn main() {
         // Web and mail links open in the browser (the framework does that);
         // nothing else may take the window away from the app.
         .with_navigation_handler(|_| false)
-        .with_background_color((0xf6, 0xf1, 0xe7, 0xff))
-        .with_custom_head(head(platform::load_settings()));
+        // What shows before the page first draws.
+        .with_background_color(if dark {
+            (0x19, 0x19, 0x19, 0xff)
+        } else {
+            (0xf8, 0xf8, 0xf8, 0xff)
+        })
+        .with_custom_head(head(settings));
     dioxus::LaunchBuilder::desktop()
         .with_cfg(config)
         .launch(App);

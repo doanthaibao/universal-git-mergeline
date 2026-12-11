@@ -329,6 +329,7 @@ impl AppState {
             name => format!("document.documentElement.dataset.theme = '{name}';"),
         };
         document::eval(&script);
+        dioxus::desktop::window().set_theme(theme.window());
     }
 
     // ---- Opening and refreshing -------------------------------------------

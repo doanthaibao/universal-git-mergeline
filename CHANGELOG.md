@@ -6,6 +6,10 @@ update.
 
 ## Unreleased
 
+- New look: neutral greys with a blue accent in place of the cream and
+  terracotta, the system typeface for headings, smaller headings and tighter
+  controls. The dark theme is a true neutral dark, and the title bar follows
+  the theme.
 - Company servers: add a self-managed GitLab or a GitHub Enterprise server
   under Settings > Accounts. Its requests join the inbox and notifications.
 - Threads on a line can be resolved and reopened, on GitHub and GitLab.

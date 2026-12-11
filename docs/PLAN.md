@@ -63,10 +63,11 @@ crates/
 
 ## Design direction
 
-Warm and editorial, light first: a paper-toned canvas, warm ink, one confident
-accent, a proper interface typeface with monospace kept for code. Roomy rows
-and few borders. A dark theme is derived from the same palette. The app icon
-is designed new for this project.
+Neutral and quiet, in the manner of current developer tools: one family of
+greys for every surface, one blue accent, the system typeface throughout with
+monospace kept for code. Selection and hover are soft fills; borders are
+hairlines and used only to separate. Light and dark themes share the same
+structure, and the macOS title bar follows the chosen theme.
 
 ## Milestones
 

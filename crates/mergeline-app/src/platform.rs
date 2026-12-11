@@ -112,6 +112,15 @@ pub enum Theme {
 impl Theme {
     /// The value of the page's `data-theme` attribute; empty for `System`,
     /// which leaves the choice to the stylesheet's media query.
+    /// The appearance to ask the window for; `None` follows the system.
+    pub fn window(self) -> Option<dioxus::desktop::tao::window::Theme> {
+        match self {
+            Theme::System => None,
+            Theme::Light => Some(dioxus::desktop::tao::window::Theme::Light),
+            Theme::Dark => Some(dioxus::desktop::tao::window::Theme::Dark),
+        }
+    }
+
     pub fn attribute(self) -> &'static str {
         match self {
             Theme::System => "",

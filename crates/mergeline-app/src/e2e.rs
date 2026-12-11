@@ -476,10 +476,10 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     click("[data-testid=settings-nav-appearance]").await?;
     choose("[data-testid=theme]", "dark").await?;
-    wait_for("the dark background", &background("rgb(31, 27, 24)")).await?;
+    wait_for("the dark background", &background("rgb(25, 25, 25)")).await?;
     wait_until("the choice saved", || saved().contains("\"dark\"")).await?;
     choose("[data-testid=theme]", "light").await?;
-    wait_for("the light background", &background("rgb(246, 241, 231)")).await?;
+    wait_for("the light background", &background("rgb(248, 248, 248)")).await?;
     choose("[data-testid=theme]", "").await?;
     wait_for(
         "the forced theme removed",
