@@ -9,6 +9,7 @@ use dioxus::prelude::*;
 pub enum Glyph {
     Home,
     Folder,
+    Repository,
     PullRequest,
     Help,
     Settings,
@@ -30,6 +31,9 @@ impl Glyph {
         match self {
             Glyph::Home => {
                 r#"<path d="M5 12l-2 0l9 -9l9 9l-2 0" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7" /><path d="M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6" />"#
+            }
+            Glyph::Repository => {
+                r#"<path d="M11 19h-6a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2h4l3 3h7a2 2 0 0 1 2 2v4" /><path d="M20 21l2 -2l-2 -2" /><path d="M17 17l-2 2l2 2" />"#
             }
             Glyph::Folder => {
                 r#"<path d="M5 4h4l3 3h7a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-11a2 2 0 0 1 2 -2" />"#

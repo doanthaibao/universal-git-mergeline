@@ -33,6 +33,7 @@ pub fn Toolbar() -> Element {
                 "data-testid": "repo-button",
                 title: "Switch to another repository",
                 onclick: move |_| state.home_open.set(true),
+                Icon { glyph: Glyph::Repository }
                 span { class: "tool-label", "Repository" }
                 span { class: "tool-value", "{repo_name}" }
             }
@@ -43,6 +44,7 @@ pub fn Toolbar() -> Element {
                 aria_expanded: "{menu_open}",
                 title: "Switch, create or delete branches (⌘B)",
                 onclick: move |_| async move { state.open_branch_menu().await },
+                Icon { glyph: Glyph::Branch }
                 span { class: "tool-label", "Branch" }
                 span { class: "tool-value", "{branch_label}" }
             }

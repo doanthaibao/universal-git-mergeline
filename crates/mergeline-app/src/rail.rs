@@ -65,7 +65,7 @@ pub fn Rail() -> Element {
                 here,
                 testid: "rail-repo",
                 label: if has_repo { "Repository (⌘1)" } else { "Repository: open one from Home" },
-                glyph: Glyph::Branch,
+                glyph: Glyph::Repository,
                 disabled: !has_repo,
             }
             RailItem {
