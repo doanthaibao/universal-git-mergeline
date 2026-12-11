@@ -112,6 +112,11 @@ impl Section {
     }
 
     /// A short name for selectors and saved state.
+    /// The section with this [`Section::id`], for opening one directly.
+    pub fn from_id(id: &str) -> Option<Section> {
+        Section::ALL.into_iter().find(|section| section.id() == id)
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Section::Editor => "editor",
@@ -976,23 +981,27 @@ fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> E
     rsx! {
         div { class: "account-row", "data-testid": "account-row", "data-kind": "{kind.name()}", "data-host": "{host}", "data-state": state_name,
             div { class: "account-text",
-                b { "{kind.name()}" }
-                if added {
-                    " ({host})"
+                p { class: "account-name",
+                    b { "{kind.name()}" }
+                    if added {
+                        span { class: "account-host", " · {host}" }
+                    }
                 }
-                match &step {
-                    Step::SignedIn(viewer) => rsx! {
-                        span { class: "approved-text", " Signed in as {viewer}" }
-                    },
-                    Step::Unknown => rsx! {
-                        span { " Checking…" }
-                    },
-                    Step::SignIn(_) => rsx! {
-                        span { " The {name} tool is installed, but not signed in." }
-                    },
-                    Step::InstallWithHomebrew | Step::InstallByHand => rsx! {
-                        span { " The {name} tool is not installed." }
-                    },
+                p { class: "account-state",
+                    match &step {
+                        Step::SignedIn(viewer) => rsx! {
+                            span { class: "approved-text", "Signed in as {viewer}" }
+                        },
+                        Step::Unknown => rsx! {
+                            span { "Checking…" }
+                        },
+                        Step::SignIn(_) => rsx! {
+                            span { "The {name} tool is installed, but not signed in." }
+                        },
+                        Step::InstallWithHomebrew | Step::InstallByHand => rsx! {
+                            span { "The {name} tool is not installed." }
+                        },
+                    }
                 }
                 if let Some(text) = problem.read().as_ref() {
                     p { class: "account error", "{text}" }

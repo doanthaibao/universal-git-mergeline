@@ -358,7 +358,11 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .file-jump:hover { background: var(--hover); }
 .file-jump.seen { color: var(--ink-faint); }
 
-.account-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.account-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.account-name { margin: 0; }
+.account-host { color: var(--ink-soft); font-weight: 400; }
+.account-state { margin: 2px 0 0; color: var(--ink-soft); font-size: 12px; }
+.account-row .account.error { margin: 4px 0 0; }
 .account-row:last-of-type { margin-bottom: 10px; }
 .account-text { flex: 1; min-width: 0; }
 
@@ -385,6 +389,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .settings-page > * { max-width: 680px; }
 .about-name { font-weight: 600; }
 .settings-page p { margin: 0 0 12px; }
+.settings-page .hint { padding: 0; }
 .config-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-soft); font: 12px var(--font-code); }
 .settings-page .settings-row { margin-bottom: 12px; }
 .keys-filter { display: block; width: 100%; margin: 0 0 12px; }

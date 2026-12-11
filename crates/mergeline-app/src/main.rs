@@ -189,6 +189,12 @@ fn App() -> Element {
         if *state.launch.peek() == platform::Launch::Reviews {
             reviews.show();
         }
+        // A section can be opened directly, for development and screenshots.
+        if let Ok(id) = std::env::var("MERGELINE_OPEN_SETTINGS")
+            && let Some(section) = Section::from_id(&id)
+        {
+            state.open_settings(section);
+        }
         if *state.check_updates.peek() {
             spawn(state.check_for_update());
         }
