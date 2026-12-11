@@ -156,6 +156,20 @@ pub const GUIDE: &[Section] = &[
         ],
     },
     Section {
+        title: "Settings",
+        parts: &[
+            Part::Text(
+                "Settings (⌘,) is a page with its sections listed on the left. Every setting takes effect as soon as you change it; there is nothing to save.",
+            ),
+            Part::Points(&[
+                "Type in the search box above the list to find a setting by name, then click a result to go to its section. Enter goes to the first result.",
+                "Appearance holds the theme, text sizes and compact rows. Syntax holds colouring, tab width and hiding whitespace-only changes.",
+                "Git edits your name, email and a few defaults in Git's own configuration, so Git on the command line sees the same values.",
+                "External editor and Terminal choose the apps behind Editor (⇧⌘E) and Terminal (⇧⌘T) in the toolbar. \"Open in editor\" above a file's diff opens that file.",
+            ]),
+        ],
+    },
+    Section {
         title: "Updating the app",
         parts: &[
             Part::Text(
@@ -213,64 +227,138 @@ fn markdown() -> String {
     out
 }
 
+/// Every piece of text in a section, for searching.
+fn texts(section: &Section) -> impl Iterator<Item = &'static str> + '_ {
+    std::iter::once(section.title).chain(
+        section
+            .parts
+            .iter()
+            .flat_map(|part| match part {
+                Part::Text(text) => std::slice::from_ref(text),
+                Part::Steps(items) | Part::Points(items) => items,
+            })
+            .copied(),
+    )
+}
+
+/// The sections that mention `query`, by position in [`GUIDE`]. An empty
+/// query matches them all.
+pub fn matching(query: &str) -> Vec<usize> {
+    let needle = query.trim().to_lowercase();
+    (0..GUIDE.len())
+        .filter(|index| {
+            needle.is_empty()
+                || texts(&GUIDE[*index]).any(|text| text.to_lowercase().contains(&needle))
+        })
+        .collect()
+}
+
+/// The Help page: the guide's sections in a panel on the left, the chosen
+/// section on the right.
 #[component]
-pub fn GuideDialog() -> Element {
+pub fn GuideScreen() -> Element {
     let mut state = use_context::<AppState>();
-    if !*state.guide_open.read() {
-        return rsx! {};
-    }
+    let mut query = use_signal(String::new);
+    let shown = matching(&query.read());
+    let chosen = *state.guide_section.read();
+    // While searching, a section that does not match gives way to the first that does.
+    let current = if shown.contains(&chosen) {
+        Some(chosen)
+    } else {
+        shown.first().copied()
+    };
+    let for_keys = shown.clone();
+
     rsx! {
-        div { class: "backdrop", onclick: move |_| state.guide_open.set(false),
-            div {
-                class: "dialog wide guide",
-                role: "dialog",
-                aria_modal: "true",
-                aria_labelledby: "guide-title",
-                "data-testid": "guide",
-                tabindex: "-1",
-                onmounted: move |e| async move {
-                    let _ = e.set_focus(true).await;
-                },
-                onclick: move |e| e.stop_propagation(),
-                h2 { id: "guide-title", "User guide" }
-                nav { class: "guide-contents", aria_label: "Sections",
-                    for (index, section) in GUIDE.iter().enumerate() {
-                        a { key: "{index}", href: "#guide-{index}", "{section.title}" }
-                    }
+        header { class: "toolbar",
+            button {
+                class: "tool",
+                "data-testid": "guide-close",
+                title: "Back (Esc)",
+                onclick: move |_| state.guide_open.set(false),
+                span { class: "tool-label", "Back to" }
+                span { class: "tool-value", "The app" }
+            }
+            h1 { class: "screen-title", "Help" }
+        }
+        div { class: "settings", "data-testid": "guide",
+            div { class: "settings-side",
+                input {
+                    class: "menu-filter settings-search",
+                    r#type: "search",
+                    "data-testid": "guide-search",
+                    placeholder: "Search the guide",
+                    aria_label: "Search the guide",
+                    value: "{query}",
+                    oninput: move |e| query.set(e.value()),
                 }
-                for (index, section) in GUIDE.iter().enumerate() {
-                    section { key: "{index}", class: "settings-section", id: "guide-{index}",
-                        h3 { "{section.title}" }
-                        for (number, part) in section.parts.iter().enumerate() {
-                            match part {
-                                Part::Text(text) => rsx! {
-                                    p { key: "{number}", class: "guide-text", "{text}" }
-                                },
-                                Part::Steps(steps) => rsx! {
-                                    ol { key: "{number}", class: "guide-list",
-                                        for step in steps.iter() {
-                                            li { "{step}" }
-                                        }
-                                    }
-                                },
-                                Part::Points(points) => rsx! {
-                                    ul { key: "{number}", class: "guide-list",
-                                        for point in points.iter() {
-                                            li { "{point}" }
-                                        }
-                                    }
-                                },
-                            }
+                nav {
+                    class: "settings-nav",
+                    role: "tablist",
+                    aria_label: "Guide sections",
+                    aria_orientation: "vertical",
+                    onkeydown: move |e| {
+                        let step: isize = match e.key() {
+                            Key::ArrowDown => 1,
+                            Key::ArrowUp => -1,
+                            _ => return,
+                        };
+                        e.prevent_default();
+                        let position = current.and_then(|index| for_keys.iter().position(|other| *other == index));
+                        let next = match position {
+                            Some(at) => at.checked_add_signed(step).and_then(|at| for_keys.get(at)),
+                            None => for_keys.first(),
+                        };
+                        if let Some(next) = next {
+                            state.guide_section.set(*next);
+                            document::eval(&format!(
+                                "document.querySelector('[data-testid=guide-nav-{next}]')?.focus();"
+                            ));
+                        }
+                    },
+                    if shown.is_empty() {
+                        p { class: "hint", "Nothing in the guide mentions that." }
+                    }
+                    for index in shown {
+                        button {
+                            key: "{index}",
+                            class: "settings-nav-item",
+                            role: "tab",
+                            "data-testid": "guide-nav-{index}",
+                            aria_selected: "{current == Some(index)}",
+                            tabindex: if current == Some(index) { "0" } else { "-1" },
+                            onclick: move |_| state.guide_section.set(index),
+                            "{GUIDE[index].title}"
                         }
                     }
                 }
-                div { class: "dialog-actions",
-                    button {
-                        class: "action",
-                        "data-testid": "guide-close",
-                        onclick: move |_| state.guide_open.set(false),
-                        "Done"
+            }
+            section { class: "settings-page", role: "tabpanel", "data-testid": "guide-page",
+                if let Some(index) = current {
+                    h2 { "{GUIDE[index].title}" }
+                    for (number, part) in GUIDE[index].parts.iter().enumerate() {
+                        match part {
+                            Part::Text(text) => rsx! {
+                                p { key: "{number}", class: "guide-text", "{text}" }
+                            },
+                            Part::Steps(steps) => rsx! {
+                                ol { key: "{number}", class: "guide-list",
+                                    for step in steps.iter() {
+                                        li { "{step}" }
+                                    }
+                                }
+                            },
+                            Part::Points(points) => rsx! {
+                                ul { key: "{number}", class: "guide-list",
+                                    for point in points.iter() {
+                                        li { "{point}" }
+                                    }
+                                }
+                            },
+                        }
                     }
+                } else {
+                    p { class: "empty", "Try another word." }
                 }
             }
         }
@@ -293,6 +381,25 @@ mod tests {
             on_disk == markdown(),
             "docs/GUIDE.md is out of date; run this test with MERGELINE_WRITE_GUIDE=1"
         );
+    }
+
+    #[test]
+    fn search_finds_sections_by_title_and_by_body() {
+        assert_eq!(matching("").len(), GUIDE.len());
+        assert_eq!(matching("  "), matching(""));
+        let titles = |query: &str| -> Vec<&str> {
+            matching(query)
+                .into_iter()
+                .map(|i| GUIDE[i].title)
+                .collect()
+        };
+        assert_eq!(
+            titles("HOMEBREW"),
+            ["Connecting GitHub and GitLab"],
+            "found in the body, whatever the case"
+        );
+        assert!(titles("branches").contains(&"Branches"));
+        assert!(matching("no such word zz").is_empty());
     }
 
     #[test]

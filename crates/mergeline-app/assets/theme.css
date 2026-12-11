@@ -357,3 +357,12 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .settings-page input[type="text"] { width: 280px; padding: 5px 8px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); }
 .field { display: grid; grid-template-columns: 170px 1fr; align-items: center; gap: 10px; margin-bottom: 10px; }
 .field .hint { grid-column: 2; padding: 0; }
+
+/* Left panel with a search box, shared by Settings and Help */
+.settings-side { display: flex; flex-direction: column; width: 230px; flex: none; min-height: 0; background: var(--paper-sunk); border-right: 1px solid var(--rule); }
+.settings-side .settings-nav { flex: 1; width: auto; border-right: 0; background: none; }
+.settings-search { margin: 12px 8px 0; }
+.result { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; padding: 9px 10px; border: 0; border-bottom: 1px solid var(--rule); background: none; text-align: left; }
+.result:hover { background: var(--paper); }
+.result-label { font-weight: 600; }
+.result-place { color: var(--ink-soft); font-size: 12px; }

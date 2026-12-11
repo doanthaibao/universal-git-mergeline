@@ -25,7 +25,7 @@ use dioxus::prelude::*;
 use crate::branches::BranchMenu;
 use crate::changes::ChangesTab;
 use crate::dialog::ConfirmDialog;
-use crate::guide::GuideDialog;
+use crate::guide::GuideScreen;
 use crate::history::HistoryTab;
 use crate::review::ReviewScreen;
 use crate::review_state::ReviewState;
@@ -195,7 +195,9 @@ fn App() -> Element {
     let tab = *state.tab.read();
     rsx! {
         div { class: "app",
-            if *state.settings_open.read() {
+            if *state.guide_open.read() {
+                GuideScreen {}
+            } else if *state.settings_open.read() {
                 SettingsScreen {}
             } else if *reviews.open.read() {
                 ReviewScreen {}
@@ -212,7 +214,6 @@ fn App() -> Element {
                 Welcome {}
             }
             ConfirmDialog {}
-            GuideDialog {}
         }
     }
 }

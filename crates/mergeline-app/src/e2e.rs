@@ -717,31 +717,111 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
 
     js("window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', metaKey: true })); return true;").await?;
     wait_for(
-        "the guide to open with Cmd+slash",
+        "Help to open with Cmd+slash",
         &exists("[data-testid=guide]"),
     )
     .await?;
     wait_for(
-        "its sections",
-        "document.querySelectorAll('[data-testid=guide] section').length >= 8",
+        "its sections in the left panel",
+        "document.querySelectorAll('[data-testid^=guide-nav-]').length >= 10",
     )
     .await?;
     wait_for(
-        "the account setup steps",
-        &text_has("[data-testid=guide]", "Install gh with Homebrew"),
+        "the first section shown",
+        &text_is("[data-testid=guide-page] > h2", "Getting started"),
     )
     .await?;
+    click("[data-testid=guide-nav-1]").await?;
+    wait_for(
+        "the account setup steps",
+        &text_has("[data-testid=guide-page]", "Install gh with Homebrew"),
+    )
+    .await?;
+    press("[data-testid=guide-nav-1]", "ArrowDown").await?;
+    wait_for(
+        "the arrow key to move to the next section",
+        &text_is(
+            "[data-testid=guide-page] > h2",
+            "Changes: staging and committing",
+        ),
+    )
+    .await?;
+    fill("[data-testid=guide-search]", "homebrew").await?;
+    wait_for(
+        "the search to keep only the section that mentions it",
+        &count("[data-testid^=guide-nav-]", 1),
+    )
+    .await?;
+    wait_for(
+        "and show it",
+        &text_is(
+            "[data-testid=guide-page] > h2",
+            "Connecting GitHub and GitLab",
+        ),
+    )
+    .await?;
+    fill("[data-testid=guide-search]", "").await?;
     js("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); return true;")
         .await?;
     wait_for(
-        "Escape to close the guide",
+        "Escape to leave Help",
         &format!("!{}", exists("[data-testid=guide]")),
     )
     .await?;
     click("[data-testid=open-guide]").await?;
     wait_for("the Help button to open it", &exists("[data-testid=guide]")).await?;
     click("[data-testid=guide-close]").await?;
-    report("the user guide opens from the Help button and Cmd+slash");
+    wait_for(
+        "Back to leave Help",
+        &format!("!{}", exists("[data-testid=guide]")),
+    )
+    .await?;
+    report("Help is a page with a left panel, arrow keys and a search");
+
+    click("[data-testid=open-settings]").await?;
+    fill("[data-testid=settings-search]", "rebase").await?;
+    wait_for(
+        "one setting found",
+        &count("[data-testid=settings-result]", 1),
+    )
+    .await?;
+    wait_for(
+        "it names the setting and its section",
+        &text_has("[data-testid=settings-result]", "How Pull combines changes"),
+    )
+    .await?;
+    wait_for(
+        "the panel lists only the section that holds it",
+        &count("[role=tab][data-testid^=settings-nav-]", 1),
+    )
+    .await?;
+    click("[data-testid=settings-result]").await?;
+    wait_for(
+        "the result opens its section",
+        &text_is("[data-testid=settings-page] > h2", "Git"),
+    )
+    .await?;
+    wait_for(
+        "the search cleared and all sections back",
+        &count("[role=tab][data-testid^=settings-nav-]", 11),
+    )
+    .await?;
+    fill("[data-testid=settings-search]", "dark").await?;
+    press("[data-testid=settings-search]", "Enter").await?;
+    wait_for(
+        "Enter opens the first result",
+        &text_is("[data-testid=settings-page] > h2", "Appearance"),
+    )
+    .await?;
+    fill("[data-testid=settings-search]", "zzzz").await?;
+    wait_for(
+        "nothing found says so",
+        &text_has("[data-testid=settings-results]", "No setting matches"),
+    )
+    .await?;
+    fill("[data-testid=settings-search]", "").await?;
+    click("[data-testid=settings-close]").await?;
+    report("Settings can be searched; a result opens its section");
     Ok(())
 }
 

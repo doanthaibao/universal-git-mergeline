@@ -88,6 +88,15 @@ In a request's Files, tick the box beside a file, or press v with the cursor in 
 
 If the file changes later, its mark clears by itself, so you know to look again. Marks are kept on this Mac only.
 
+## Settings
+
+Settings (⌘,) is a page with its sections listed on the left. Every setting takes effect as soon as you change it; there is nothing to save.
+
+- Type in the search box above the list to find a setting by name, then click a result to go to its section. Enter goes to the first result.
+- Appearance holds the theme, text sizes and compact rows. Syntax holds colouring, tab width and hiding whitespace-only changes.
+- Git edits your name, email and a few defaults in Git's own configuration, so Git on the command line sees the same values.
+- External editor and Terminal choose the apps behind Editor (⇧⌘E) and Terminal (⇧⌘T) in the toolbar. "Open in editor" above a file's diff opens that file.
+
 ## Updating the app
 
 When the app starts it asks GitHub whether a newer version has been released. If one has, an Update mark appears on the Settings button.

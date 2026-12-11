@@ -173,6 +173,14 @@ pub fn SettingsScreen() -> Element {
     };
 
     let section = *state.section.read();
+    let mut query = use_signal(String::new);
+    let searching = !query.read().trim().is_empty();
+    let results = find(&query.read());
+    // While searching, the panel lists only the sections that hold a match.
+    let listed: Vec<Section> = Section::ALL
+        .into_iter()
+        .filter(|item| !searching || results.iter().any(|(found, _)| found == item))
+        .collect();
     let mut filter = use_signal(String::new);
     let needle = filter.read().to_lowercase();
     let shortcuts: Vec<(&str, &str, &str)> = SHORTCUTS
@@ -202,6 +210,26 @@ pub fn SettingsScreen() -> Element {
             h1 { class: "screen-title", "Settings" }
         }
         div { class: "settings", "data-testid": "settings",
+            div { class: "settings-side",
+            input {
+                class: "menu-filter settings-search",
+                r#type: "search",
+                "data-testid": "settings-search",
+                placeholder: "Search settings",
+                aria_label: "Search settings",
+                value: "{query}",
+                oninput: move |e| query.set(e.value()),
+                onkeydown: move |e| {
+                    if e.key() != Key::Enter {
+                        return;
+                    }
+                    let first = find(&query.peek()).first().copied();
+                    if let Some((section, _)) = first {
+                        state.section.set(section);
+                        query.set(String::new());
+                    }
+                },
+            }
             nav {
                 class: "settings-nav",
                 role: "tablist",
@@ -223,7 +251,10 @@ pub fn SettingsScreen() -> Element {
                         ));
                     }
                 },
-                for item in Section::ALL {
+                if listed.is_empty() {
+                    p { class: "hint", "No setting matches." }
+                }
+                for item in listed {
                     button {
                         key: "{item.id()}",
                         class: "settings-nav-item",
@@ -239,6 +270,28 @@ pub fn SettingsScreen() -> Element {
                     }
                 }
             }
+            }
+            if searching {
+                section { class: "settings-page", "data-testid": "settings-results", aria_label: "Search results",
+                    h2 { "Results" }
+                    if results.is_empty() {
+                        p { class: "hint", "No setting matches. Try another word." }
+                    }
+                    for (found, label) in results {
+                        button {
+                            key: "{found.id()}{label}",
+                            class: "result",
+                            "data-testid": "settings-result",
+                            onclick: move |_| {
+                                state.section.set(found);
+                                query.set(String::new());
+                            },
+                            span { class: "result-label", "{label}" }
+                            span { class: "result-place", "{found.title()}" }
+                        }
+                    }
+                }
+            } else {
             section {
                 class: "settings-page",
                 role: "tabpanel",
@@ -505,6 +558,7 @@ pub fn SettingsScreen() -> Element {
                     },
                 }
             }
+            }
         }
     }
 }
@@ -542,6 +596,124 @@ fn AppChoice(
             }
         }
     }
+}
+
+/// Every setting, for the search box: its section, its name as the page
+/// shows it, and other words someone might type to find it.
+const INDEX: &[(Section, &str, &str)] = &[
+    (
+        Section::General,
+        "What the app shows when it starts",
+        "launch startup open last repository welcome",
+    ),
+    (
+        Section::General,
+        "Recent repositories",
+        "forget clear history list",
+    ),
+    (
+        Section::Appearance,
+        "Theme",
+        "dark light colours colors mode system",
+    ),
+    (
+        Section::Appearance,
+        "Interface text size",
+        "font bigger smaller zoom",
+    ),
+    (
+        Section::Appearance,
+        "Code size in diffs",
+        "font monospace bigger smaller",
+    ),
+    (
+        Section::Appearance,
+        "Compact rows in lists",
+        "density spacing tight",
+    ),
+    (
+        Section::Keyboard,
+        "Keyboard shortcuts",
+        "keys hotkeys bindings",
+    ),
+    (
+        Section::Accounts,
+        "GitHub account",
+        "sign in login gh install token",
+    ),
+    (
+        Section::Accounts,
+        "GitLab account",
+        "sign in login glab install token",
+    ),
+    (Section::Git, "Your name", "user author identity commit"),
+    (
+        Section::Git,
+        "Your email",
+        "user author identity commit address",
+    ),
+    (Section::Git, "Default branch name", "main master init"),
+    (
+        Section::Git,
+        "How Pull combines changes",
+        "merge rebase fast-forward",
+    ),
+    (Section::Git, "Git version", "installed path"),
+    (
+        Section::Syntax,
+        "Colour code by its syntax",
+        "highlighting color",
+    ),
+    (Section::Syntax, "Tab width", "spaces indent"),
+    (
+        Section::Syntax,
+        "Leave out whitespace-only changes",
+        "hide spacing ignore diff",
+    ),
+    (
+        Section::Editor,
+        "External editor",
+        "open code vscode cursor zed sublime xcode",
+    ),
+    (
+        Section::Terminal,
+        "Terminal app",
+        "shell iterm warp ghostty command line",
+    ),
+    (
+        Section::Updates,
+        "Check for updates",
+        "version release download new",
+    ),
+    (
+        Section::Updates,
+        "Check when the app starts",
+        "automatic update launch",
+    ),
+    (Section::About, "Version and licence", "mit about"),
+    (
+        Section::About,
+        "Settings folder",
+        "finder files config where",
+    ),
+    (Section::About, "Report a problem", "issue bug feedback"),
+];
+
+/// The settings that match `query`: every word typed must appear in the
+/// setting's name, its other words, or its section's title.
+fn find(query: &str) -> Vec<(Section, &'static str)> {
+    let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+    INDEX
+        .iter()
+        .filter(|(section, label, more)| {
+            let text = format!("{} {label} {more}", section.title()).to_lowercase();
+            words.iter().all(|word| text.contains(word))
+        })
+        .map(|(section, label, _)| (*section, *label))
+        .collect()
 }
 
 /// One change to the user's Git configuration, run off the interface thread.
@@ -794,6 +966,36 @@ fn AccountRow(tool: ToolStatus, on_changed: EventHandler<()>) -> Element {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn search_matches_names_other_words_and_section_titles() {
+        let labels = |query: &str| -> Vec<&str> {
+            find(query).into_iter().map(|(_, label)| label).collect()
+        };
+        assert!(find("").is_empty() && find("   ").is_empty());
+        assert_eq!(labels("theme"), ["Theme"]);
+        assert_eq!(
+            labels("DARK"),
+            ["Theme"],
+            "by another word, whatever the case"
+        );
+        assert_eq!(labels("rebase"), ["How Pull combines changes"]);
+        assert_eq!(labels("git email"), ["Your email"], "every word must match");
+        assert_eq!(
+            find("syntax").len(),
+            3,
+            "a section's title finds all of its settings"
+        );
+        assert!(labels("no such setting zz").is_empty());
+    }
+
+    #[test]
+    fn every_section_with_settings_can_be_found() {
+        for section in Section::ALL {
+            let indexed = INDEX.iter().any(|(found, _, _)| *found == section);
+            assert_eq!(indexed, section.ready(), "{}", section.title());
+        }
+    }
 
     #[test]
     fn the_next_step_follows_what_is_installed_and_signed_in() {

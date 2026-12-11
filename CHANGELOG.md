@@ -9,6 +9,10 @@ update.
 - Settings is now a full page with a left panel of sections: General,
   Appearance, Notifications, Keyboard, Accounts, Git, Syntax, External
   editor, Terminal, Updates and About. Notifications is marked "Soon".
+- Settings can be searched: type a setting's name, or a word about it, and
+  click a result to go to its section.
+- Help is now a page like Settings: the guide's sections on the left, with a
+  search box.
 - General: choose what the app shows when it starts, and forget the recent
   repositories.
 - Appearance: size of the interface text, size of code in diffs, and
