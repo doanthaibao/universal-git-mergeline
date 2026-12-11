@@ -112,6 +112,12 @@ fn the_latest_published_release_can_be_read() {
         release.download,
         release.notes.lines().next()
     );
-    assert!(release.version.chars().next().is_some_and(|c| c.is_ascii_digit()));
+    assert!(
+        release
+            .version
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_digit())
+    );
     assert!(release.download.is_some_and(|url| url.ends_with(".dmg")));
 }
