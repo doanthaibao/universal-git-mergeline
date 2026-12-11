@@ -185,6 +185,22 @@ fn App() -> Element {
         }
     });
 
+    // Looks for new review requests while the app runs.
+    use_future(move || async move {
+        let test_seconds = std::env::var("MERGELINE_NOTIFY_SECONDS")
+            .ok()
+            .and_then(|value| value.parse::<u64>().ok());
+        tokio::time::sleep(std::time::Duration::from_secs(test_seconds.unwrap_or(5))).await;
+        loop {
+            let prefs = *state.prefs.peek();
+            if prefs.notify_review {
+                reviews.poll_review_requests().await;
+            }
+            let wait = test_seconds.unwrap_or(u64::from(prefs.notify_minutes) * 60);
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        }
+    });
+
     // The menu bar sends the id of the item that was chosen.
     dioxus::desktop::use_muda_event_handler(move |event| {
         let id = event.id().0.clone();

@@ -27,6 +27,8 @@ fn read_everything(forge: &dyn Forge) {
         assert!(request.updated > 1_500_000_000, "a real timestamp");
         assert!(request.url.starts_with("https://"));
     }
+    let asked = forge.review_requests().expect("review requests");
+    println!("  {} requests ask for {viewer}'s review", asked.len());
     let Some(first) = inbox.first() else {
         println!("  (nothing to open)");
         return;

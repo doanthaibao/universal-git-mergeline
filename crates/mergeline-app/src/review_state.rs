@@ -12,7 +12,7 @@ use mergeline_forge::{Account, Forge, ForgeResult, connect, default_accounts};
 use mergeline_view::rows::Row;
 use mergeline_view::viewed::fingerprint;
 
-use crate::platform::{self, ViewedStore};
+use crate::platform::{self, Notified, ViewedStore};
 
 use crate::state::{LoadedDiff, Notice, blocking, bump, present};
 
@@ -147,6 +147,33 @@ pub fn thread_rows(diff: &LoadedDiff, threads: &[Thread]) -> HashMap<usize, Vec<
     rows
 }
 
+/// Decides which requests to announce, and records what was seen.
+///
+/// `answers` holds, for each host that answered, the requests now asking for
+/// the user's review. A request is new if it was not waiting at the last
+/// look. A host's first look announces nothing, and neither does a request
+/// the user wrote. A host that did not answer keeps what it had.
+pub fn announce(store: &mut Notified, answers: &[(String, Vec<Request>)]) -> Vec<Request> {
+    let mut new = Vec::new();
+    for (host, requests) in answers {
+        let first_look = store.hosts.insert(host.clone());
+        if !first_look {
+            new.extend(
+                requests
+                    .iter()
+                    .filter(|r| !r.created_by_me && !store.seen.contains(&store_key(&r.id)))
+                    .cloned(),
+            );
+        }
+        // Replace this host's entries, so a request that leaves and later
+        // comes back is announced again.
+        let prefix = format!("{host}/");
+        store.seen.retain(|key| !key.starts_with(&prefix));
+        store.seen.extend(requests.iter().map(|r| store_key(&r.id)));
+    }
+    new
+}
+
 type Clients = HashMap<Account, Arc<dyn Forge>>;
 
 #[derive(Clone, Copy)]
@@ -173,6 +200,8 @@ pub struct ReviewState {
     pub pane: Signal<Pane>,
     /// The diff row the cursor is on, in the Files pane.
     pub cursor_row: Signal<usize>,
+    /// Requests that newly ask for the user's review, not looked at yet.
+    pub fresh: Signal<Vec<Request>>,
     /// An approval or a comment is on its way to the forge.
     pub sending: Signal<bool>,
     pub notice: Signal<Option<Notice>>,
@@ -199,6 +228,7 @@ impl ReviewState {
             viewed: Signal::new(platform::load_viewed()),
             pane: Signal::new(Pane::Conversation),
             cursor_row: Signal::new(0),
+            fresh: Signal::new(Vec::new()),
             sending: Signal::new(false),
             notice: Signal::new(None),
         }
@@ -224,6 +254,7 @@ impl ReviewState {
     /// screen that goes away, and a task dies with the component that began it.
     pub fn show(mut self) {
         self.open.set(true);
+        self.fresh.set(Vec::new());
         if self.accounts.peek().is_empty() {
             dioxus::core::spawn_forever(self.refresh());
         }
@@ -292,6 +323,65 @@ impl ReviewState {
             self.diff.set(None);
             self.versions.set(Vec::new());
             self.since.set(None);
+        }
+    }
+
+    /// Looks for requests that newly ask for the user's review, and announces
+    /// them. Runs in the background, so a forge that cannot be reached is
+    /// passed over without a message.
+    pub async fn poll_review_requests(mut self) {
+        let known = self.clients.peek().clone();
+        let tasks: Vec<_> = default_accounts()
+            .into_iter()
+            .map(|account| {
+                let client = known.get(&account).cloned();
+                tokio::task::spawn_blocking(move || {
+                    let loaded = (|| -> ForgeResult<_> {
+                        let client = match client {
+                            Some(client) => client,
+                            None => Arc::from(connect(&account)?),
+                        };
+                        let requests = client.review_requests()?;
+                        Ok((client, requests))
+                    })();
+                    (account, loaded)
+                })
+            })
+            .collect();
+        let mut answers = Vec::new();
+        for task in tasks {
+            if let Ok((account, Ok((client, requests)))) = task.await {
+                self.clients.write().insert(account.clone(), client);
+                answers.push((account.host, requests));
+            }
+        }
+        let mut store = platform::load_notified();
+        let before = store.clone();
+        let new = announce(&mut store, &answers);
+        if store != before {
+            platform::save_notified(&store);
+        }
+        if new.is_empty() {
+            return;
+        }
+        for request in &new {
+            platform::notify(
+                "Review requested",
+                &format!("{} · {}", request.id.label(), request.author),
+                &request.title,
+            );
+        }
+        let reviewing = *self.open.peek();
+        if !reviewing {
+            self.fresh.write().extend(new.iter().cloned());
+        }
+        // Keep a list that is already loaded up to date.
+        if !self.accounts.peek().is_empty() {
+            self.refresh().await;
+        }
+        if reviewing {
+            let titles: Vec<&str> = new.iter().map(|request| request.title.as_str()).collect();
+            self.say(format!("New review request: {}", titles.join("; ")));
         }
     }
 
@@ -584,6 +674,46 @@ mod tests {
             created_by_me: mine,
             reviewed_by_me: reviewed,
         }
+    }
+
+    #[test]
+    fn only_requests_that_were_not_waiting_before_are_announced() {
+        let on = |host: &str, number, mine| {
+            let mut r = request(number, mine, false, 0);
+            r.id.host = host.to_string();
+            r
+        };
+        let numbers =
+            |found: Vec<Request>| -> Vec<u64> { found.iter().map(|r| r.id.number).collect() };
+        let mut store = Notified::default();
+        let gh = |requests: Vec<Request>| vec![("github.com".to_string(), requests)];
+
+        // The first look takes note and announces nothing.
+        assert!(announce(&mut store, &gh(vec![on("github.com", 1, false)])).is_empty());
+        // Nothing changed: nothing announced.
+        assert!(announce(&mut store, &gh(vec![on("github.com", 1, false)])).is_empty());
+        // A new one is announced once; my own request is not.
+        let both = vec![
+            on("github.com", 1, false),
+            on("github.com", 2, false),
+            on("github.com", 3, true),
+        ];
+        assert_eq!(numbers(announce(&mut store, &gh(both.clone()))), [2]);
+        assert!(announce(&mut store, &gh(both)).is_empty());
+        // A host that did not answer keeps what it had.
+        assert!(announce(&mut store, &[]).is_empty());
+        assert!(store.seen.contains("github.com/acme/app#2"));
+        // A request that left and came back is announced again.
+        assert!(announce(&mut store, &gh(vec![on("github.com", 1, false)])).is_empty());
+        let back = vec![on("github.com", 1, false), on("github.com", 2, false)];
+        assert_eq!(numbers(announce(&mut store, &gh(back))), [2]);
+        // Another host's first look is silent, and does not disturb the first.
+        let gitlab = vec![("gitlab.com".to_string(), vec![on("gitlab.com", 9, false)])];
+        assert!(announce(&mut store, &gitlab).is_empty());
+        assert!(
+            store.seen.contains("github.com/acme/app#2")
+                && store.seen.contains("gitlab.com/acme/app#9")
+        );
     }
 
     #[test]

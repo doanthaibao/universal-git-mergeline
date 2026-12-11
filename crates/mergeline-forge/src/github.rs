@@ -195,6 +195,29 @@ impl GitHub {
         Ok(page.items)
     }
 
+    fn to_request(&self, item: SearchItem, viewer: &str, reviewed: bool) -> Request {
+        let repo = item
+            .repository_url
+            .rsplit_once("/repos/")
+            .map_or(item.repository_url.as_str(), |(_, repo)| repo)
+            .to_string();
+        Request {
+            id: RequestId {
+                kind: ForgeKind::GitHub,
+                host: self.host.clone(),
+                repo,
+                number: item.number,
+            },
+            title: item.title,
+            created_by_me: item.user.login.eq_ignore_ascii_case(viewer),
+            reviewed_by_me: reviewed,
+            author: item.user.login,
+            draft: item.draft,
+            updated: time(&item.updated_at),
+            url: item.html_url,
+        }
+    }
+
     fn pull_path(id: &RequestId) -> String {
         format!("repos/{}/pulls/{}", id.repo, id.number)
     }
@@ -261,31 +284,21 @@ impl Forge for GitHub {
         let mut seen = HashSet::new();
         let mut requests = Vec::new();
         for item in items {
-            if !seen.insert(item.html_url.clone()) {
-                continue;
+            if seen.insert(item.html_url.clone()) {
+                let reviewed = reviewed_urls.contains(&item.html_url);
+                requests.push(self.to_request(item, &viewer, reviewed));
             }
-            let repo = item
-                .repository_url
-                .rsplit_once("/repos/")
-                .map_or(item.repository_url.as_str(), |(_, repo)| repo)
-                .to_string();
-            requests.push(Request {
-                id: RequestId {
-                    kind: ForgeKind::GitHub,
-                    host: self.host.clone(),
-                    repo,
-                    number: item.number,
-                },
-                title: item.title,
-                created_by_me: item.user.login.eq_ignore_ascii_case(&viewer),
-                reviewed_by_me: reviewed_urls.contains(&item.html_url),
-                author: item.user.login,
-                draft: item.draft,
-                updated: time(&item.updated_at),
-                url: item.html_url,
-            });
         }
         Ok(requests)
+    }
+
+    fn review_requests(&self) -> ForgeResult<Vec<Request>> {
+        let viewer = self.viewer()?;
+        let items = self.search(&format!("is:pr is:open review-requested:{viewer}"))?;
+        Ok(items
+            .into_iter()
+            .map(|item| self.to_request(item, &viewer, false))
+            .collect())
     }
 
     fn detail(&self, id: &RequestId) -> ForgeResult<RequestDetail> {

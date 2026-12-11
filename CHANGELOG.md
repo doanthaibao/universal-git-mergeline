@@ -8,7 +8,11 @@ update.
 
 - Settings is now a full page with a left panel of sections: General,
   Appearance, Notifications, Keyboard, Accounts, Git, Syntax, External
-  editor, Terminal, Updates and About. Notifications is marked "Soon".
+  editor, Terminal, Updates and About.
+- Notifications: while the app runs, it looks for pull and merge requests
+  that newly name you as reviewer, shows a macOS notification and puts a
+  count on the Reviews button. Settings > Notifications turns it off, sets
+  how often to look, and sends a test notification.
 - Settings can be searched: type a setting's name, or a word about it, and
   click a result to go to its section.
 - Help is now a page like Settings: the guide's sections on the left, with a

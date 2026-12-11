@@ -41,7 +41,7 @@ cd - > /dev/null
 
 # A stand-in for GitHub and GitLab, so the review steps post nothing real.
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-python3 scripts/mock_forge.py "$port" &
+MOCK_TRIGGER="$work/trigger" python3 scripts/mock_forge.py "$port" &
 forge=$!
 trap 'kill "$forge" 2>/dev/null; rm -rf "$work"' EXIT
 for _ in $(seq 1 50); do
@@ -53,6 +53,8 @@ MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" \
   MERGELINE_GITHUB_API="http://127.0.0.1:$port/gh" GITHUB_TOKEN=mock-token \
   MERGELINE_UPDATE_API="http://127.0.0.1:$port/gh" \
   MERGELINE_OPEN_LOG="$work/opened.log" \
+  MERGELINE_NOTIFY_LOG="$work/notified.log" MERGELINE_NOTIFY_SECONDS=1 \
+  MERGELINE_E2E_TRIGGER="$work/trigger" \
   MERGELINE_GITLAB_API="http://127.0.0.1:$port/gl" GITLAB_TOKEN=mock-token \
   "$MERGELINE_BIN" "$repo"
 

@@ -133,6 +133,10 @@ pub trait Forge: Send + Sync {
     /// assigned to them, or waiting for or carrying their review.
     fn inbox(&self) -> ForgeResult<Vec<Request>>;
 
+    /// Open requests that ask the signed-in user for a review. Their
+    /// `reviewed_by_me` is not filled in; use [`Forge::inbox`] for that.
+    fn review_requests(&self) -> ForgeResult<Vec<Request>>;
+
     fn detail(&self, id: &RequestId) -> ForgeResult<RequestDetail>;
 
     /// What the request changes, against its target branch.

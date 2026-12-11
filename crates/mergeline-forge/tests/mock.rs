@@ -810,3 +810,23 @@ fn gitlab_explains_a_refused_approval_and_a_missing_one() {
         "You have no approval on this merge request to take back."
     );
 }
+
+#[test]
+fn review_requests_are_the_requests_that_name_the_user_as_reviewer() {
+    let server = Server::start(github_routes());
+    let forge = GitHub::new(&server.base, "example.test", "t");
+    let labels: Vec<_> = forge
+        .review_requests()
+        .unwrap()
+        .iter()
+        .map(|r| r.id.label())
+        .collect();
+    assert_eq!(labels, ["acme/app#9", "acme/app#7"]);
+
+    let server = Server::start(gitlab_routes());
+    let forge = GitLab::new(&server.base, "example.test", "t");
+    let requests = forge.review_requests().unwrap();
+    let labels: Vec<_> = requests.iter().map(|r| r.id.label()).collect();
+    assert_eq!(labels, ["group/sub/app!2", "group/sub/app!3"]);
+    assert!(requests.iter().all(|r| !r.created_by_me));
+}

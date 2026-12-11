@@ -258,6 +258,18 @@ impl Forge for GitLab {
             .collect())
     }
 
+    fn review_requests(&self) -> ForgeResult<Vec<Request>> {
+        let viewer = self.viewer()?;
+        let listed: Vec<MergeRequest> = self.http.get_all(&format!(
+            "merge_requests?scope=all&state=opened&reviewer_username={}",
+            encode(&viewer)
+        ))?;
+        Ok(listed
+            .iter()
+            .map(|mr| self.to_request(mr, &viewer, false))
+            .collect())
+    }
+
     fn detail(&self, id: &RequestId) -> ForgeResult<RequestDetail> {
         let viewer = self.viewer()?;
         let path = Self::request_path(id);

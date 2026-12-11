@@ -7,6 +7,7 @@ comments so the app sees its own changes. GitHub lives under /gh, GitLab
 under /gl. Usage: mock_forge.py PORT
 """
 import json
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -86,7 +87,11 @@ def github(method, path, query, body, accept):
         if "reviewed-by" in q:
             return {"items": [gh_item(7, "ada", "Add search")] if gh_reviewed() else []}
         if "review-requested" in q:
-            return {"items": [gh_item(7, "ada", "Add search")]}
+            asked = [gh_item(7, "ada", "Add search")]
+            # The end-to-end check creates this file to make a new request arrive.
+            if os.path.exists(os.environ.get("MOCK_TRIGGER", "")):
+                asked.append(gh_item(11, "cy", "Needs your eyes"))
+            return {"items": asked}
         return {"items": [gh_item(7, "ada", "Add search"), gh_item(8, "me", "My draft", True)]}
     if path == pull and method == "GET":
         if "diff" in accept:

@@ -129,21 +129,6 @@ impl Section {
             },
         }
     }
-
-    /// Whether the page has settings yet.
-    pub fn ready(self) -> bool {
-        self.planned().is_empty()
-    }
-
-    /// For a page that is not built yet, what it will hold.
-    fn planned(self) -> &'static str {
-        match self {
-            Section::Notifications => {
-                "Planned: a notification when a new request names you as reviewer."
-            }
-            _ => "",
-        }
-    }
 }
 
 #[component]
@@ -264,9 +249,6 @@ pub fn SettingsScreen() -> Element {
                         tabindex: if item == section { "0" } else { "-1" },
                         onclick: move |_| state.section.set(item),
                         "{item.title()}"
-                        if !item.ready() {
-                            span { class: "tag quiet", "Soon" }
-                        }
                     }
                 }
             }
@@ -554,7 +536,40 @@ pub fn SettingsScreen() -> Element {
                         }
                     },
                     Section::Notifications => rsx! {
-                        p { class: "hint", "data-testid": "not-ready", "{section.planned()}" }
+                        label { class: "check settings-row",
+                            input {
+                                r#type: "checkbox",
+                                "data-testid": "notify-review",
+                                checked: prefs.notify_review,
+                                onchange: move |e| state.set_prefs(Prefs { notify_review: e.checked(), ..prefs }),
+                            }
+                            "Notify me when a new request names me as reviewer"
+                        }
+                        label { class: "settings-row",
+                            "Look for new requests every"
+                            select {
+                                "data-testid": "notify-minutes",
+                                disabled: !prefs.notify_review,
+                                onchange: move |e| state.set_prefs(Prefs { notify_minutes: e.value().parse().unwrap_or(5), ..prefs }),
+                                for minutes in Prefs::NOTIFY_MINUTES {
+                                    option { value: "{minutes}", selected: prefs.notify_minutes == minutes, "{minutes} minutes" }
+                                }
+                            }
+                        }
+                        div { class: "settings-row",
+                            button {
+                                class: "action",
+                                "data-testid": "notify-test",
+                                onclick: move |_| platform::notify(platform::APP_NAME, "Test", "Notifications are working."),
+                                "Send a test notification"
+                            }
+                        }
+                        p { class: "hint",
+                            "The app looks only while it is running, on GitHub and GitLab. The first look takes note of the requests already waiting for you and announces none of them. A new one also puts a count on the Reviews button."
+                        }
+                        p { class: "hint",
+                            "macOS lists these under Script Editor in System Settings > Notifications. If the test shows nothing, allow notifications for Script Editor there."
+                        }
                     },
                 }
             }
@@ -631,6 +646,17 @@ const INDEX: &[(Section, &str, &str)] = &[
         "Compact rows in lists",
         "density spacing tight",
     ),
+    (
+        Section::Notifications,
+        "Notify on a new review request",
+        "reviewer alert assigned",
+    ),
+    (
+        Section::Notifications,
+        "How often to look for new requests",
+        "interval minutes poll check",
+    ),
+    (Section::Notifications, "Send a test notification", "try"),
     (
         Section::Keyboard,
         "Keyboard shortcuts",
@@ -992,8 +1018,11 @@ mod tests {
     #[test]
     fn every_section_with_settings_can_be_found() {
         for section in Section::ALL {
-            let indexed = INDEX.iter().any(|(found, _, _)| *found == section);
-            assert_eq!(indexed, section.ready(), "{}", section.title());
+            assert!(
+                INDEX.iter().any(|(found, _, _)| *found == section),
+                "{}",
+                section.title()
+            );
         }
     }
 

@@ -214,6 +214,10 @@ pub struct Prefs {
     pub editor: u8,
     /// The terminal app, chosen the same way from [`TERMINALS`].
     pub terminal: u8,
+    /// Notify when a new request names the user as reviewer.
+    pub notify_review: bool,
+    /// How often to look for such requests, in minutes.
+    pub notify_minutes: u8,
 }
 
 impl Default for Prefs {
@@ -227,6 +231,8 @@ impl Default for Prefs {
             hide_whitespace: false,
             editor: 0,
             terminal: 0,
+            notify_review: true,
+            notify_minutes: 5,
         }
     }
 }
@@ -236,6 +242,7 @@ impl Prefs {
     /// A diff row is 20 pixels tall, which bounds the code that fits in it.
     pub const CODE_SIZES: [u8; 4] = [11, 12, 13, 14];
     pub const TAB_WIDTHS: [u8; 3] = [2, 4, 8];
+    pub const NOTIFY_MINUTES: [u8; 4] = [2, 5, 15, 30];
 
     /// The same preferences with any value outside its choices put back to
     /// the default, so a hand-edited file cannot break the layout.
@@ -252,6 +259,11 @@ impl Prefs {
             text_size: pick(self.text_size, &Self::TEXT_SIZES, default.text_size),
             code_size: pick(self.code_size, &Self::CODE_SIZES, default.code_size),
             tab_width: pick(self.tab_width, &Self::TAB_WIDTHS, default.tab_width),
+            notify_minutes: pick(
+                self.notify_minutes,
+                &Self::NOTIFY_MINUTES,
+                default.notify_minutes,
+            ),
             editor: if usize::from(self.editor) > EDITORS.len() {
                 0
             } else {
@@ -383,6 +395,66 @@ pub fn save_settings(settings: Settings) {
         && let Ok(text) = serde_json::to_string_pretty(&settings)
     {
         let _ = std::fs::write(dir.join("settings.json"), text);
+    }
+}
+
+/// Shows a macOS notification. With `MERGELINE_NOTIFY_LOG` set (tests), it is
+/// written to that file and nothing is shown.
+pub fn notify(title: &str, subtitle: &str, body: &str) {
+    if let Some(log) = std::env::var_os("MERGELINE_NOTIFY_LOG") {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log)
+        {
+            let _ = writeln!(file, "{title}\t{subtitle}\t{body}");
+        }
+        return;
+    }
+    // The texts are passed as arguments, never pasted into the script, so
+    // nothing in a request's title can run as AppleScript.
+    let _ = std::process::Command::new("osascript")
+        .args([
+            "-e",
+            "on run argv",
+            "-e",
+            "display notification (item 3 of argv) with title (item 1 of argv) subtitle (item 2 of argv)",
+            "-e",
+            "end run",
+            title,
+            subtitle,
+            body,
+        ])
+        .stdin(std::process::Stdio::null())
+        .spawn();
+}
+
+/// Which review requests the user has already been told about.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Notified {
+    /// Hosts whose requests have been looked at before. A host's first look
+    /// only takes note of what is waiting, without announcing it.
+    #[serde(default)]
+    pub hosts: std::collections::BTreeSet<String>,
+    /// The requests that were waiting at the last look.
+    #[serde(default)]
+    pub seen: std::collections::BTreeSet<String>,
+}
+
+pub fn load_notified() -> Notified {
+    config_dir()
+        .and_then(|dir| std::fs::read_to_string(dir.join("notified.json")).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_notified(store: &Notified) {
+    if let Some(dir) = config_dir()
+        && std::fs::create_dir_all(&dir).is_ok()
+        && let Ok(text) = serde_json::to_string(store)
+    {
+        let _ = std::fs::write(dir.join("notified.json"), text);
     }
 }
 

@@ -452,6 +452,13 @@ async fn steps(repo: PathBuf, report: &mut impl FnMut(&str)) -> Step {
     review_steps(report).await
 }
 
+/// The notifications the app has sent, one per line, as the test hook records them.
+fn notified() -> String {
+    std::env::var_os("MERGELINE_NOTIFY_LOG")
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .unwrap_or_default()
+}
+
 /// The Settings dialog and the theme it switches.
 async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     let background =
@@ -671,10 +678,15 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     })
     .await?;
     click("[data-testid=settings-nav-notifications]").await?;
-    wait_for(
-        "an unbuilt section to say what is planned",
-        &text_has("[data-testid=not-ready]", "Planned:"),
-    )
+    choose("[data-testid=notify-minutes]", "15").await?;
+    wait_until("the interval saved", || {
+        saved().contains("\"notify_minutes\": 15")
+    })
+    .await?;
+    click("[data-testid=notify-test]").await?;
+    wait_until("the test notification sent", || {
+        notified().contains("Notifications are working.")
+    })
     .await?;
     click("[data-testid=settings-close]").await?;
     wait_for(
@@ -1171,6 +1183,51 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     report("Back returns to the repository; Cmd+3 reopens the reviews where they were");
+
+    let noted = || {
+        std::env::var_os("MERGELINE_CONFIG_DIR")
+            .and_then(|dir| std::fs::read_to_string(Path::new(&dir).join("notified.json")).ok())
+            .unwrap_or_default()
+    };
+    click("[data-testid=review-back]").await?;
+    wait_until("the first look to take note of what is waiting", || {
+        noted().contains("github.com/acme/app#7")
+    })
+    .await?;
+    if notified().contains("Review requested") {
+        return Err("a request that was already waiting was announced".to_string());
+    }
+    let trigger =
+        std::env::var_os("MERGELINE_E2E_TRIGGER").ok_or("MERGELINE_E2E_TRIGGER is not set")?;
+    std::fs::write(trigger, "").map_err(|e| e.to_string())?;
+    wait_until("a notification for the new request", || {
+        notified().contains("Review requested\tacme/app#11 · cy\tNeeds your eyes")
+    })
+    .await?;
+    wait_for(
+        "a count on the Reviews button",
+        &text_is("[data-testid=review-badge]", "1"),
+    )
+    .await?;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    if notified().matches("Needs your eyes").count() != 1 {
+        return Err("the same request was announced more than once".to_string());
+    }
+    click("[data-testid=open-reviews]").await?;
+    wait_for(
+        "the new request in the inbox",
+        &exists(&request("acme/app#11")),
+    )
+    .await?;
+    click("[data-testid=review-back]").await?;
+    wait_for(
+        "the count cleared once Reviews was opened",
+        &format!("!{}", exists("[data-testid=review-badge]")),
+    )
+    .await?;
+    report(
+        "a new request naming me as reviewer is announced once and counted on the Reviews button",
+    );
     Ok(())
 }
 

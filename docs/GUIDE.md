@@ -88,6 +88,15 @@ In a request's Files, tick the box beside a file, or press v with the cursor in 
 
 If the file changes later, its mark clears by itself, so you know to look again. Marks are kept on this Mac only.
 
+## Notifications
+
+While the app is running it looks, every few minutes, for pull and merge requests that newly name you as reviewer. When it finds one it shows a macOS notification and puts a count on the Reviews button.
+
+- The first look only takes note of the requests already waiting for you; you are told about the ones that arrive after it.
+- Requests you wrote yourself are never announced.
+- Settings > Notifications turns this off, sets how often to look, and sends a test notification.
+- macOS lists these notifications under Script Editor. If none appear, allow notifications for Script Editor in System Settings > Notifications.
+
 ## Settings
 
 Settings (⌘,) is a page with its sections listed on the left. Every setting takes effect as soon as you change it; there is nothing to save.

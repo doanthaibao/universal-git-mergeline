@@ -90,6 +90,15 @@ pub fn Toolbar() -> Element {
                 title: "Open requests on GitHub and GitLab (⌘3)",
                 onclick: move |_| reviews.show(),
                 "Reviews"
+                if !reviews.fresh.read().is_empty() {
+                    span {
+                        class: "tag approved update-tag",
+                        "data-testid": "review-badge",
+                        title: "New requests asking for your review",
+                        aria_label: "{reviews.fresh.read().len()} new requests asking for your review",
+                        "{reviews.fresh.read().len()}"
+                    }
+                }
             }
             div { class: "spacer" }
             div { class: "remote", role: "group", aria_label: "Remote",
