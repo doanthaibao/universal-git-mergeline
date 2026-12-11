@@ -4,7 +4,7 @@ What changed in each version of Universal Git Mergeline. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
-## Unreleased
+## 0.3.0
 
 - Settings is now a full page with a left panel of sections: General,
   Appearance, Notifications, Keyboard, Accounts, Git, Syntax, External
