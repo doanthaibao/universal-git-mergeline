@@ -392,3 +392,6 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .thread-head .mini { margin-left: auto; }
 .thread.resolved .comment { opacity: 0.7; }
 .changes-text { color: var(--del-mark); font-weight: 600; }
+
+.add-host { margin: 4px 0 14px; }
+.add-host .settings-row { flex-wrap: wrap; }

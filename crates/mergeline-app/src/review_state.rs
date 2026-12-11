@@ -8,7 +8,7 @@ use mergeline_core::diff::LineKind;
 use mergeline_core::review::{
     Anchor, ForgeKind, LineTarget, Request, RequestDetail, RequestId, Side, Thread, Version,
 };
-use mergeline_forge::{Account, Forge, ForgeResult, connect, default_accounts};
+use mergeline_forge::{Account, Forge, ForgeResult, clean_host, connect, default_accounts};
 use mergeline_view::rows::Row;
 use mergeline_view::viewed::fingerprint;
 
@@ -174,6 +174,24 @@ pub fn announce(store: &mut Notified, answers: &[(String, Vec<Request>)]) -> Vec
     new
 }
 
+/// The hosts saved on disk, leaving out any entry that is not understood.
+fn saved_hosts() -> Vec<Account> {
+    platform::load_hosts()
+        .into_iter()
+        .filter_map(|saved| {
+            let kind = match saved.kind.as_str() {
+                "github" => ForgeKind::GitHub,
+                "gitlab" => ForgeKind::GitLab,
+                _ => return None,
+            };
+            Some(Account {
+                kind,
+                host: clean_host(&saved.host)?,
+            })
+        })
+        .collect()
+}
+
 type Clients = HashMap<Account, Arc<dyn Forge>>;
 
 #[derive(Clone, Copy)]
@@ -200,6 +218,8 @@ pub struct ReviewState {
     pub pane: Signal<Pane>,
     /// The diff row the cursor is on, in the Files pane.
     pub cursor_row: Signal<usize>,
+    /// Hosts the user added, besides github.com and gitlab.com.
+    pub hosts: Signal<Vec<Account>>,
     /// Requests that newly ask for the user's review, not looked at yet.
     pub fresh: Signal<Vec<Request>>,
     /// An approval or a comment is on its way to the forge.
@@ -228,6 +248,7 @@ impl ReviewState {
             viewed: Signal::new(platform::load_viewed()),
             pane: Signal::new(Pane::Conversation),
             cursor_row: Signal::new(0),
+            hosts: Signal::new(saved_hosts()),
             fresh: Signal::new(Vec::new()),
             sending: Signal::new(false),
             notice: Signal::new(None),
@@ -246,6 +267,56 @@ impl ReviewState {
             error: false,
             text: text.into(),
         }));
+    }
+
+    /// Every forge host the app looks at: the two public ones, then any the
+    /// user added.
+    pub fn all_accounts(&self) -> Vec<Account> {
+        let mut accounts = default_accounts();
+        accounts.extend(self.hosts.read().iter().cloned());
+        accounts
+    }
+
+    /// Adds a host, such as a company's GitLab. `typed` may be a full address.
+    pub fn add_host(mut self, kind: ForgeKind, typed: &str) -> Result<(), String> {
+        let host = clean_host(typed)
+            .ok_or("That does not look like a host name. Use something like gitlab.example.com.")?;
+        let account = Account { kind, host };
+        if self.all_accounts().contains(&account) {
+            return Err(format!("{} is already in the list.", account.host));
+        }
+        self.hosts.write().push(account);
+        self.save_hosts();
+        Ok(())
+    }
+
+    /// Removes a host the user added, and forgets its requests.
+    pub fn remove_host(mut self, account: &Account) {
+        self.hosts.write().retain(|other| other != account);
+        self.save_hosts();
+        self.clients.write().remove(account);
+        self.accounts
+            .write()
+            .retain(|status| status.account != *account);
+        self.requests
+            .write()
+            .retain(|request| request.id.host != account.host);
+    }
+
+    fn save_hosts(&self) {
+        let saved: Vec<platform::SavedHost> = self
+            .hosts
+            .peek()
+            .iter()
+            .map(|account| platform::SavedHost {
+                kind: match account.kind {
+                    ForgeKind::GitHub => "github".to_string(),
+                    ForgeKind::GitLab => "gitlab".to_string(),
+                },
+                host: account.host.clone(),
+            })
+            .collect();
+        platform::save_hosts(&saved);
     }
 
     /// Shows the review screen, loading the inbox the first time.
@@ -273,7 +344,8 @@ impl ReviewState {
         self.notice.set(None);
         let known = self.clients.peek().clone();
         // Each forge is asked on its own thread, so a slow one delays nobody.
-        let tasks: Vec<_> = default_accounts()
+        let tasks: Vec<_> = self
+            .all_accounts()
             .into_iter()
             .map(|account| {
                 let client = known.get(&account).cloned();
@@ -331,7 +403,8 @@ impl ReviewState {
     /// passed over without a message.
     pub async fn poll_review_requests(mut self) {
         let known = self.clients.peek().clone();
-        let tasks: Vec<_> = default_accounts()
+        let tasks: Vec<_> = self
+            .all_accounts()
             .into_iter()
             .map(|account| {
                 let client = known.get(&account).cloned();

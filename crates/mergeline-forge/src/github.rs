@@ -25,9 +25,21 @@ pub(crate) fn api_base(host: &str) -> String {
     }
 }
 
+/// Where the GraphQL API lives for a REST API address. On github.com the two
+/// sit side by side; a GitHub Enterprise server has REST under `/api/v3` and
+/// GraphQL under `/api/graphql`.
+fn graphql_address(api_base: &str) -> String {
+    let base = api_base.trim_end_matches('/');
+    match base.strip_suffix("/api/v3") {
+        Some(root) => format!("{root}/api/graphql"),
+        None => format!("{base}/graphql"),
+    }
+}
+
 pub struct GitHub {
     http: Http,
     host: String,
+    graphql: String,
     viewer: OnceLock<String>,
 }
 
@@ -184,6 +196,7 @@ impl GitHub {
         Self {
             http: Http::new(ForgeKind::GitHub, host, api_base, headers),
             host: host.to_string(),
+            graphql: graphql_address(api_base),
             viewer: OnceLock::new(),
         }
     }
@@ -222,7 +235,7 @@ impl GitHub {
     /// refuses, with the reason in `errors`.
     fn graphql(&self, query: &str, variables: serde_json::Value) -> ForgeResult<serde_json::Value> {
         let answer: serde_json::Value = self.http.post_json(
-            "graphql",
+            &self.graphql,
             &json!({ "query": query, "variables": variables }),
         )?;
         let refused = answer
@@ -676,6 +689,22 @@ mod tests {
         assert_eq!(verdicts["ada"], ("APPROVED", 1));
         assert_eq!(verdicts["bob"], ("CHANGES_REQUESTED", 4));
         assert_eq!(verdicts["cy"], ("DISMISSED", 6));
+    }
+
+    #[test]
+    fn graphql_sits_beside_rest_or_under_its_own_path() {
+        assert_eq!(
+            graphql_address("https://api.github.com"),
+            "https://api.github.com/graphql"
+        );
+        assert_eq!(
+            graphql_address("https://git.example.com/api/v3"),
+            "https://git.example.com/api/graphql"
+        );
+        assert_eq!(
+            graphql_address("http://127.0.0.1:9/gh/"),
+            "http://127.0.0.1:9/gh/graphql"
+        );
     }
 
     #[test]

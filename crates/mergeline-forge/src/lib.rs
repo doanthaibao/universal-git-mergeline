@@ -201,6 +201,31 @@ pub fn default_accounts() -> Vec<Account> {
     ]
 }
 
+/// Turns what someone typed for a host into a bare host name:
+/// `https://GitLab.Example.com/group/` becomes `gitlab.example.com`.
+/// `None` if what is left cannot be a host name.
+pub fn clean_host(typed: &str) -> Option<String> {
+    let text = typed.trim().to_lowercase();
+    let text = text
+        .strip_prefix("https://")
+        .or_else(|| text.strip_prefix("http://"))
+        .unwrap_or(&text);
+    let host = text.split(['/', '?', '#']).next().unwrap_or_default();
+    let (name, port) = match host.rsplit_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let name_ok = !name.is_empty()
+        && name.contains('.')
+        && !name.starts_with(['.', '-'])
+        && !name.ends_with(['.', '-'])
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+    (name_ok && port_ok).then(|| host.to_string())
+}
+
 /// Finds the sign-in for `account` and returns a client for it.
 ///
 /// The token comes from the forge's command-line tool (`gh` or `glab`), or
@@ -235,6 +260,35 @@ mod tests {
             message: message.to_string(),
         }
         .to_string()
+    }
+
+    #[test]
+    fn typed_hosts_are_reduced_to_a_host_name_or_refused() {
+        assert_eq!(
+            clean_host(" https://GitLab.Example.com/group/app "),
+            Some("gitlab.example.com".into())
+        );
+        assert_eq!(
+            clean_host("git.example.com:8443"),
+            Some("git.example.com:8443".into())
+        );
+        assert_eq!(
+            clean_host("gitlab.example.com?x=1"),
+            Some("gitlab.example.com".into())
+        );
+        for bad in [
+            "",
+            "   ",
+            "localhost",
+            "exa mple.com",
+            "example.com:port",
+            "-x.com",
+            "x.com.",
+            "a..b;rm -rf",
+            "ex'ample.com",
+        ] {
+            assert_eq!(clean_host(bad), None, "{bad:?}");
+        }
     }
 
     #[test]

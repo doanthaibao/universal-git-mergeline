@@ -69,7 +69,12 @@ impl Http {
         accept: Option<&str>,
         body: Option<&Value>,
     ) -> ForgeResult<String> {
-        let url = format!("{}/{}", self.base, path.trim_start_matches('/'));
+        // A full address is used as it is; anything else is under the API's base.
+        let url = if path.starts_with("http://") || path.starts_with("https://") {
+            path.to_string()
+        } else {
+            format!("{}/{}", self.base, path.trim_start_matches('/'))
+        };
         let network = |err: ureq::Error| ForgeError::Network {
             host: self.host.clone(),
             detail: err.to_string(),

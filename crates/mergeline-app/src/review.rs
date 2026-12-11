@@ -195,7 +195,7 @@ fn Inbox() -> Element {
                 }
                 for request in shown {
                     RequestRow {
-                        key: "{request.id.label()}",
+                        key: "{request.id.host}/{request.id.label()}",
                         is_selected: selected.as_ref() == Some(&request.id),
                         request,
                     }
@@ -208,6 +208,9 @@ fn Inbox() -> Element {
                         class: if status.outcome.is_err() { "account error" } else { "account" },
                         "data-testid": "account",
                         b { "{status.account.kind.name()}" }
+                        if !matches!(status.account.host.as_str(), "github.com" | "gitlab.com") {
+                            " ({status.account.host})"
+                        }
                         match &status.outcome {
                             Ok((viewer, count)) => format!(" · {viewer} · {count} open"),
                             Err(problem) => format!(" · {problem}"),

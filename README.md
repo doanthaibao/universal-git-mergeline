@@ -69,8 +69,10 @@ gh auth login      # GitHub
 glab auth login    # GitLab
 ```
 
-`GITHUB_TOKEN` and `GITLAB_TOKEN` work too. Only github.com and gitlab.com
-are checked for now.
+`GITHUB_TOKEN` and `GITLAB_TOKEN` work too.
+
+For a company's own GitLab or a GitHub Enterprise server, add its address
+under Settings > Accounts, then press "Sign in…" on its row.
 
 ## Keys
 

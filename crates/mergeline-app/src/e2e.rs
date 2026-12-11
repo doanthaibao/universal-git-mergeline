@@ -516,8 +516,50 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         &text_has(&account("GitLab"), "Signed in as me"),
     )
     .await?;
+    let hosts_file = || {
+        std::env::var_os("MERGELINE_CONFIG_DIR")
+            .and_then(|dir| std::fs::read_to_string(Path::new(&dir).join("hosts.json")).ok())
+            .unwrap_or_default()
+    };
+    fill("[data-testid=host-name]", "not a host").await?;
+    click("[data-testid=host-add]").await?;
+    wait_for(
+        "a bad address refused",
+        &text_has(
+            "[data-testid=host-problem]",
+            "does not look like a host name",
+        ),
+    )
+    .await?;
+    fill(
+        "[data-testid=host-name]",
+        "https://GitLab.Example.test/group/",
+    )
+    .await?;
+    click("[data-testid=host-add]").await?;
+    let added = "[data-testid=account-row][data-host=\"gitlab.example.test\"]";
+    wait_for("the server listed by its bare name", &exists(added)).await?;
+    wait_until("and saved", || hosts_file().contains("gitlab.example.test")).await?;
+    wait_for(
+        "the app signed in to it",
+        &text_has(added, "Signed in as me"),
+    )
+    .await?;
+    fill("[data-testid=host-name]", "gitlab.example.test").await?;
+    click("[data-testid=host-add]").await?;
+    wait_for(
+        "the same server refused a second time",
+        &text_has("[data-testid=host-problem]", "already in the list"),
+    )
+    .await?;
+    click(&format!("{added} [data-testid=remove-host]")).await?;
+    wait_for("the server removed", &count("[data-testid=account-row]", 2)).await?;
+    wait_until("and gone from disk", || {
+        !hosts_file().contains("gitlab.example.test")
+    })
+    .await?;
     click("[data-testid=settings-close]").await?;
-    report("Settings shows each forge account and who is signed in");
+    report("Settings shows each account, and a company server can be added and removed");
 
     wait_for(
         "the newer version noticed at launch",

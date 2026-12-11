@@ -50,7 +50,7 @@ pub const GUIDE: &[Section] = &[
             ]),
             Part::Points(&[
                 "You only need the forges you use. One of the two is enough.",
-                "Only github.com and gitlab.com are supported for now.",
+                "For a company's own GitLab or a GitHub Enterprise server, type its address under \"Add a server\" and press Add, then \"Sign in…\" on the row that appears.",
                 "To sign out or switch account, run gh auth logout or glab auth logout in Terminal, then sign in again.",
             ]),
         ],
@@ -207,7 +207,7 @@ pub const GUIDE: &[Section] = &[
         title: "If something goes wrong",
         parts: &[Part::Points(&[
             "\"Not signed in\" in Reviews: open Settings (⌘,) and follow the Accounts steps.",
-            "A request you expected is not listed: the inbox shows only requests you wrote, are assigned to, review or approved, on github.com and gitlab.com. Check the two filters as well.",
+            "A request you expected is not listed: the inbox shows only requests you wrote, are assigned to, review or approved. If it lives on a company server, add that server in Settings > Accounts. Check the two filters as well.",
             "A message starting with \"Problem:\" quotes the reason the forge or Git gave. The same action in a browser or Terminal usually fails the same way.",
             "The app looks at your repository again when its window comes to the front. Press ⌘R to make it look now.",
             "On first launch, macOS may refuse to open the app. Right-click it, choose Open, then Open again.",

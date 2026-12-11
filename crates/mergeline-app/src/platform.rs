@@ -398,6 +398,29 @@ pub fn save_settings(settings: Settings) {
     }
 }
 
+/// A forge host the user added: its kind (`github` or `gitlab`) and name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedHost {
+    pub kind: String,
+    pub host: String,
+}
+
+pub fn load_hosts() -> Vec<SavedHost> {
+    config_dir()
+        .and_then(|dir| std::fs::read_to_string(dir.join("hosts.json")).ok())
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub fn save_hosts(hosts: &[SavedHost]) {
+    if let Some(dir) = config_dir()
+        && std::fs::create_dir_all(&dir).is_ok()
+        && let Ok(text) = serde_json::to_string_pretty(hosts)
+    {
+        let _ = std::fs::write(dir.join("hosts.json"), text);
+    }
+}
+
 /// Shows a macOS notification. With `MERGELINE_NOTIFY_LOG` set (tests), it is
 /// written to that file and nothing is shown.
 pub fn notify(title: &str, subtitle: &str, body: &str) {

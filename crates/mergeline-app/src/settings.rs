@@ -435,9 +435,17 @@ pub fn SettingsScreen() -> Element {
                     p { class: "hint",
                         "The app signs in through each forge's own command-line tool, so your password never passes through it."
                     }
-                    for tool in tools.read().iter().cloned() {
-                        AccountRow { key: "{tool.kind.name()}", tool, on_changed: move |_| recheck() }
+                    for account in reviews.all_accounts() {
+                        if let Some(tool) = tools.read().iter().find(|tool| tool.kind == account.kind).cloned() {
+                            AccountRow {
+                                key: "{account.host}",
+                                tool,
+                                host: account.host.clone(),
+                                on_changed: move |_| recheck(),
+                            }
+                        }
                     }
+                    AddHost { on_added: move |_| recheck() }
                     button {
                         class: "action",
                         "data-testid": "check-accounts",
@@ -672,6 +680,11 @@ const INDEX: &[(Section, &str, &str)] = &[
         "GitLab account",
         "sign in login glab install token",
     ),
+    (
+        Section::Accounts,
+        "Add a server",
+        "host company self-managed enterprise self-hosted domain",
+    ),
     (Section::Git, "Your name", "user author identity commit"),
     (
         Section::Git,
@@ -860,6 +873,58 @@ fn find_tools() -> Vec<ToolStatus> {
     ]
 }
 
+/// A form to add another host: a company's GitLab, or GitHub Enterprise.
+#[component]
+fn AddHost(on_added: EventHandler<()>) -> Element {
+    let reviews = use_context::<ReviewState>();
+    let mut kind = use_signal(|| ForgeKind::GitLab);
+    let mut host = use_signal(String::new);
+    let mut problem = use_signal(|| None::<String>);
+    rsx! {
+        form {
+            class: "add-host",
+            onsubmit: move |e| {
+                e.prevent_default();
+                let typed = host.peek().clone();
+                match reviews.add_host(*kind.peek(), &typed) {
+                    Ok(()) => {
+                        host.set(String::new());
+                        problem.set(None);
+                        on_added.call(());
+                    }
+                    Err(why) => problem.set(Some(why)),
+                }
+            },
+            label { class: "settings-row",
+                "Add a server"
+                select {
+                    "data-testid": "host-kind",
+                    aria_label: "Kind of server",
+                    onchange: move |e| kind.set(if e.value() == "github" { ForgeKind::GitHub } else { ForgeKind::GitLab }),
+                    option { value: "gitlab", selected: *kind.read() == ForgeKind::GitLab, "GitLab (self-managed)" }
+                    option { value: "github", selected: *kind.read() == ForgeKind::GitHub, "GitHub Enterprise" }
+                }
+                input {
+                    r#type: "text",
+                    "data-testid": "host-name",
+                    aria_label: "Server address",
+                    placeholder: "gitlab.example.com",
+                    spellcheck: "false",
+                    value: "{host}",
+                    oninput: move |e| host.set(e.value()),
+                }
+                button { class: "action", r#type: "submit", "data-testid": "host-add", "Add" }
+            }
+            if let Some(text) = problem.read().as_ref() {
+                p { class: "account error", "data-testid": "host-problem", "{text}" }
+            }
+            p { class: "hint",
+                "For a company's own GitLab or GitHub Enterprise server. After adding it, press \"Sign in…\" on its row."
+            }
+        }
+    }
+}
+
 /// How far along one forge's setup is, in the order the user goes through it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {
@@ -887,21 +952,23 @@ fn step(tool: &ToolStatus, outcome: Option<&Result<(String, usize), String>>) ->
 
 /// One forge in Settings: where its setup stands and the button for the next step.
 #[component]
-fn AccountRow(tool: ToolStatus, on_changed: EventHandler<()>) -> Element {
+fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> Element {
     let reviews = use_context::<ReviewState>();
     let mut installing = use_signal(|| false);
     let mut problem = use_signal(|| None::<String>);
     let kind = tool.kind;
     let name = setup::tool_name(kind);
-    let host = match kind {
-        ForgeKind::GitHub => "github.com",
-        ForgeKind::GitLab => "gitlab.com",
+    let account = mergeline_forge::Account {
+        kind,
+        host: host.clone(),
     };
+    // The two public hosts are always listed; one the user added can go.
+    let added = !matches!(host.as_str(), "github.com" | "gitlab.com");
     let outcome = reviews
         .accounts
         .read()
         .iter()
-        .find(|status| status.account.kind == kind)
+        .find(|status| status.account == account)
         .map(|status| status.outcome.clone());
     let step = step(&tool, outcome.as_ref());
     let state_name = match &step {
@@ -912,9 +979,12 @@ fn AccountRow(tool: ToolStatus, on_changed: EventHandler<()>) -> Element {
     };
 
     rsx! {
-        div { class: "account-row", "data-testid": "account-row", "data-kind": "{kind.name()}", "data-state": state_name,
+        div { class: "account-row", "data-testid": "account-row", "data-kind": "{kind.name()}", "data-host": "{host}", "data-state": state_name,
             div { class: "account-text",
                 b { "{kind.name()}" }
+                if added {
+                    " ({host})"
+                }
                 match &step {
                     Step::SignedIn(viewer) => rsx! {
                         span { class: "approved-text", " Signed in as {viewer}" }
@@ -967,9 +1037,10 @@ fn AccountRow(tool: ToolStatus, on_changed: EventHandler<()>) -> Element {
                         "data-testid": "sign-in",
                         onclick: {
                             let path = tool.tool.clone();
+                            let host = host.clone();
                             move |_| {
                                 let Some(path) = path.as_ref() else { return };
-                                let script = setup::sign_in_script(kind, path, host);
+                                let script = setup::sign_in_script(kind, path, &host);
                                 match platform::run_in_terminal(&format!("sign-in-{name}"), &script) {
                                     Ok(()) => problem.set(Some(
                                         "Finish signing in in the Terminal window, then press Check accounts."
@@ -983,6 +1054,15 @@ fn AccountRow(tool: ToolStatus, on_changed: EventHandler<()>) -> Element {
                     }
                 },
                 Step::Unknown | Step::SignedIn(_) => rsx! {},
+            }
+            if added {
+                button {
+                    class: "mini danger",
+                    "data-testid": "remove-host",
+                    aria_label: "Remove {host}",
+                    onclick: move |_| reviews.remove_host(&account),
+                    "Remove"
+                }
             }
         }
     }

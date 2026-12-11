@@ -6,6 +6,8 @@ update.
 
 ## Unreleased
 
+- Company servers: add a self-managed GitLab or a GitHub Enterprise server
+  under Settings > Accounts. Its requests join the inbox and notifications.
 - Threads on a line can be resolved and reopened, on GitHub and GitLab.
 - On GitHub, "Request changes" sends what you typed as a review that asks
   for changes, and the request shows who asked.
