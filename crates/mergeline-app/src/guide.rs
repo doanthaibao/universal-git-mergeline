@@ -34,6 +34,13 @@ pub const GUIDE: &[Section] = &[
             Part::Text(
                 "The app remembers the repositories you open and reopens the last one when it starts.",
             ),
+            Part::Text("The strip down the left edge takes you everywhere:"),
+            Part::Points(&[
+                "Home lists the repositories you opened recently and opens another.",
+                "Repository shows the one that is open: its changes and history.",
+                "Requests lists your pull and merge requests. A number on it counts new requests for your review.",
+                "At the bottom: Help, Settings (a dot means an update is available), and your accounts.",
+            ]),
         ],
     },
     Section {
@@ -288,14 +295,6 @@ pub fn GuideScreen() -> Element {
 
     rsx! {
         header { class: "toolbar",
-            button {
-                class: "tool",
-                "data-testid": "guide-close",
-                title: "Back (Esc)",
-                onclick: move |_| state.guide_open.set(false),
-                span { class: "tool-label", "Back to" }
-                span { class: "tool-value", "The app" }
-            }
             h1 { class: "screen-title", "Help" }
         }
         div { class: "settings", "data-testid": "guide",

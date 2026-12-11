@@ -150,6 +150,10 @@ pub struct AppState {
     pub launch: Signal<platform::Launch>,
     pub prefs: Signal<platform::Prefs>,
     pub guide_open: Signal<bool>,
+    /// Home is showing although a repository is open.
+    pub home_open: Signal<bool>,
+    /// The account menu, opened from the avatar, is showing.
+    pub account_menu: Signal<bool>,
     /// The guide section that is showing, by position.
     pub guide_section: Signal<usize>,
     pub theme: Signal<platform::Theme>,
@@ -187,6 +191,8 @@ impl AppState {
             launch: Signal::new(platform::load_settings().launch),
             prefs: Signal::new(platform::load_settings().prefs),
             guide_open: Signal::new(false),
+            home_open: Signal::new(false),
+            account_menu: Signal::new(false),
             guide_section: Signal::new(0),
             theme: Signal::new(platform::load_settings().theme),
             check_updates: Signal::new(platform::load_settings().check_updates),
@@ -283,6 +289,7 @@ impl AppState {
     /// Opens Settings at one of its pages.
     pub fn open_settings(mut self, section: crate::settings::Section) {
         self.section.set(section);
+        self.guide_open.set(false);
         self.settings_open.set(true);
     }
 
@@ -349,6 +356,7 @@ impl AppState {
                 self.recent
                     .set(platform::remember(recent, repo.root().to_path_buf()));
                 self.reset_repo_state();
+                self.home_open.set(false);
                 self.repo.set(Some(repo));
                 self.refresh().await;
             }

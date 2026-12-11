@@ -12,6 +12,13 @@ Universal Git Mergeline does two jobs in one window: everyday Git work in a repo
 
 The app remembers the repositories you open and reopens the last one when it starts.
 
+The strip down the left edge takes you everywhere:
+
+- Home lists the repositories you opened recently and opens another.
+- Repository shows the one that is open: its changes and history.
+- Requests lists your pull and merge requests. A number on it counts new requests for your review.
+- At the bottom: Help, Settings (a dot means an update is available), and your accounts.
+
 ## Connecting GitHub and GitLab
 
 The app signs in through each forge's own command-line tool: gh for GitHub, glab for GitLab. Your password and token stay with that tool; the app only asks it for permission to act for you.

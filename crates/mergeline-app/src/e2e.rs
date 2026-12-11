@@ -434,6 +434,54 @@ async fn steps(repo: PathBuf, report: &mut impl FnMut(&str)) -> Step {
     .await?;
     report("Fetch completes and says so");
 
+    click("[data-testid=rail-home]").await?;
+    wait_for("Home", &exists("[data-testid=welcome]")).await?;
+    wait_for(
+        "Home marked as where you are",
+        "document.querySelector('[data-testid=rail-home]').getAttribute('aria-current') === 'page'",
+    )
+    .await?;
+    wait_for(
+        "the open repository marked in the list",
+        &exists("[data-testid=recent-open]"),
+    )
+    .await?;
+    click("[data-testid=rail-repo]").await?;
+    wait_for(
+        "the rail to go back to the repository, still open",
+        &exists("[data-testid=branch-button]"),
+    )
+    .await?;
+    click("[data-testid=open-account]").await?;
+    wait_for(
+        "the account menu",
+        &count("[data-testid=account-menu-row]", 2),
+    )
+    .await?;
+    wait_for(
+        "who is signed in",
+        &text_has("[data-testid=account-menu]", "me"),
+    )
+    .await?;
+    wait_for(
+        "settings sync shown but not offered yet",
+        "document.querySelector('[data-testid=sync-settings]').disabled",
+    )
+    .await?;
+    click("[data-testid=manage-accounts]").await?;
+    wait_for(
+        "Manage accounts to open Settings at Accounts",
+        &text_is("[data-testid=settings-page] > h2", "Accounts"),
+    )
+    .await?;
+    wait_for(
+        "and close the menu",
+        &format!("!{}", exists("[data-testid=account-menu]")),
+    )
+    .await?;
+    click("[data-testid=rail-repo]").await?;
+    report("the rail moves between Home and the repository; the avatar shows the accounts");
+
     click("[data-testid=repo-button]").await?;
     wait_for("the welcome screen", &exists("[data-testid=welcome]")).await?;
     wait_for(
@@ -447,7 +495,7 @@ async fn steps(repo: PathBuf, report: &mut impl FnMut(&str)) -> Step {
         &exists("[data-testid=branch-button]"),
     )
     .await?;
-    report("closing returns to the welcome screen; a recent entry reopens it");
+    report("the repository button shows Home; a recent entry reopens it");
     settings_steps(report).await?;
     review_steps(report).await
 }
@@ -558,7 +606,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         !hosts_file().contains("gitlab.example.test")
     })
     .await?;
-    click("[data-testid=settings-close]").await?;
+    click("[data-testid=rail-repo]").await?;
     report("Settings shows each account, and a company server can be added and removed");
 
     wait_for(
@@ -605,7 +653,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         saved().contains("\"check_updates\": true")
     })
     .await?;
-    click("[data-testid=settings-close]").await?;
+    click("[data-testid=rail-repo]").await?;
     report("Settings finds a newer release, shows its notes and offers the download");
 
     click("[data-testid=open-settings]").await?;
@@ -730,7 +778,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         notified().contains("Notifications are working.")
     })
     .await?;
-    click("[data-testid=settings-close]").await?;
+    click("[data-testid=rail-repo]").await?;
     wait_for(
         "Back to leave Settings",
         &format!("!{}", exists("[data-testid=settings]")),
@@ -824,7 +872,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     click("[data-testid=open-guide]").await?;
     wait_for("the Help button to open it", &exists("[data-testid=guide]")).await?;
-    click("[data-testid=guide-close]").await?;
+    click("[data-testid=rail-repo]").await?;
     wait_for(
         "Back to leave Help",
         &format!("!{}", exists("[data-testid=guide]")),
@@ -874,7 +922,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     fill("[data-testid=settings-search]", "").await?;
-    click("[data-testid=settings-close]").await?;
+    click("[data-testid=rail-repo]").await?;
     report("Settings can be searched; a result opens its section");
     Ok(())
 }
@@ -1295,7 +1343,7 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     report("a merge request can be compared with a version GitLab stored at an earlier push");
 
-    click("[data-testid=review-back]").await?;
+    click("[data-testid=rail-repo]").await?;
     wait_for(
         "the repository screen",
         &exists("[data-testid=branch-button]"),
@@ -1319,7 +1367,7 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
             .and_then(|dir| std::fs::read_to_string(Path::new(&dir).join("notified.json")).ok())
             .unwrap_or_default()
     };
-    click("[data-testid=review-back]").await?;
+    click("[data-testid=rail-repo]").await?;
     wait_until("the first look to take note of what is waiting", || {
         noted().contains("github.com/acme/app#7")
     })
@@ -1349,7 +1397,7 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
         &exists(&request("acme/app#11")),
     )
     .await?;
-    click("[data-testid=review-back]").await?;
+    click("[data-testid=rail-repo]").await?;
     wait_for(
         "the count cleared once Reviews was opened",
         &format!("!{}", exists("[data-testid=review-badge]")),

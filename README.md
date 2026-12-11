@@ -94,7 +94,7 @@ under Settings > Accounts, then press "Sign in…" on its row.
 | | d | Discard that hunk (asks first) |
 | Branch menu | ↑ ↓, Enter | Pick a branch; a new name creates one |
 | Reviews | ↑ ↓ | Select a request |
-| | Esc | Back to the repository |
+| | Esc | Leave Reviews, Settings or Help |
 | Request diff | c | Comment on the line under the cursor |
 | | v | Mark the file under the cursor as viewed, or clear the mark |
 | Comment box | ⌘↩ | Send |

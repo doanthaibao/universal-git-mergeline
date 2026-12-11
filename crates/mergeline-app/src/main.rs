@@ -8,8 +8,10 @@ mod diff_view;
 mod e2e;
 mod guide;
 mod history;
+mod icons;
 mod menu;
 mod platform;
+mod rail;
 mod review;
 mod review_state;
 mod settings;
@@ -27,6 +29,7 @@ use crate::changes::ChangesTab;
 use crate::dialog::ConfirmDialog;
 use crate::guide::GuideScreen;
 use crate::history::HistoryTab;
+use crate::rail::Rail;
 use crate::review::ReviewScreen;
 use crate::review_state::ReviewState;
 use crate::settings::{Section, SettingsScreen};
@@ -115,9 +118,16 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
     let open = state.repo.peek().is_some();
     let reviewing = *reviews.open.peek();
     match event {
-        "," => state.settings_open.set(true),
+        "escape" if *state.account_menu.peek() => state.account_menu.set(false),
+        "," => {
+            state.guide_open.set(false);
+            state.settings_open.set(true);
+        }
         "shortcuts" => state.open_settings(Section::Keyboard),
-        "guide" | "/" => state.guide_open.set(true),
+        "guide" | "/" => {
+            state.settings_open.set(false);
+            state.guide_open.set(true);
+        }
         "update" => {
             state.open_settings(Section::Updates);
             state.check_for_update().await;
@@ -150,6 +160,7 @@ async fn handle_window_event(mut state: AppState, reviews: ReviewState, event: &
         "push" => state.remote(RemoteOp::Push).await,
         "1" | "2" => {
             reviews.hide();
+            state.home_open.set(false);
             let tab = if event == "1" {
                 Tab::Changes
             } else {
@@ -219,27 +230,30 @@ fn App() -> Element {
         spawn(async move { handle_window_event(state, reviews, &id).await });
     });
 
-    let open = state.repo.read().is_some();
+    let open = state.repo.read().is_some() && !*state.home_open.read();
     let tab = *state.tab.read();
     rsx! {
         div { class: "app",
-            if *state.guide_open.read() {
-                GuideScreen {}
-            } else if *state.settings_open.read() {
-                SettingsScreen {}
-            } else if *reviews.open.read() {
-                ReviewScreen {}
-            } else if open {
-                Toolbar {}
-                match tab {
-                    Tab::Changes => rsx! { ChangesTab {} },
-                    Tab::History => rsx! { HistoryTab {} },
+            Rail {}
+            div { class: "stage",
+                if *state.guide_open.read() {
+                    GuideScreen {}
+                } else if *state.settings_open.read() {
+                    SettingsScreen {}
+                } else if *reviews.open.read() {
+                    ReviewScreen {}
+                } else if open {
+                    Toolbar {}
+                    match tab {
+                        Tab::Changes => rsx! { ChangesTab {} },
+                        Tab::History => rsx! { HistoryTab {} },
+                    }
+                    if *state.branch_menu.read() {
+                        BranchMenu {}
+                    }
+                } else {
+                    Welcome {}
                 }
-                if *state.branch_menu.read() {
-                    BranchMenu {}
-                }
-            } else {
-                Welcome {}
             }
             ConfirmDialog {}
         }

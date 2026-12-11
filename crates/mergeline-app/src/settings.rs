@@ -184,14 +184,6 @@ pub fn SettingsScreen() -> Element {
 
     rsx! {
         header { class: "toolbar",
-            button {
-                class: "tool",
-                "data-testid": "settings-close",
-                title: "Back (Esc)",
-                onclick: move |_| state.settings_open.set(false),
-                span { class: "tool-label", "Back to" }
-                span { class: "tool-value", "The app" }
-            }
             h1 { class: "screen-title", "Settings" }
         }
         div { class: "settings", "data-testid": "settings",
@@ -289,7 +281,7 @@ pub fn SettingsScreen() -> Element {
                                 "data-testid": "launch",
                                 onchange: move |e| state.set_launch(Launch::from_id(&e.value())),
                                 option { value: "last", selected: launch == Launch::LastRepository, "The last repository" }
-                                option { value: "welcome", selected: launch == Launch::Welcome, "The welcome screen" }
+                                option { value: "welcome", selected: launch == Launch::Welcome, "Home" }
                                 option { value: "reviews", selected: launch == Launch::Reviews, "Reviews" }
                             }
                         }

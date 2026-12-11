@@ -6,6 +6,12 @@ update.
 
 ## Unreleased
 
+- New layout: a strip of icons down the left edge replaces the buttons in the
+  toolbar. Home lists recent repositories; then the open repository, and
+  your pull and merge requests; Help, Settings and your accounts sit at the
+  bottom. Toolbar buttons have icons.
+- The account button shows who is signed in on each forge. Syncing settings
+  across devices is shown there but not available yet.
 - New look: neutral greys with a blue accent in place of the cream and
   terracotta, the system typeface for headings, smaller headings and tighter
   controls. The dark theme is a true neutral dark, and the title bar follows

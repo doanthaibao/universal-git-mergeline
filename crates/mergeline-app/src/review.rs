@@ -50,14 +50,6 @@ pub fn ReviewScreen() -> Element {
 
     rsx! {
         header { class: "toolbar",
-            button {
-                class: "tool",
-                "data-testid": "review-back",
-                title: "Back to the repository (Esc)",
-                onclick: move |_| state.hide(),
-                span { class: "tool-label", "Back to" }
-                span { class: "tool-value", "Repository" }
-            }
             h1 { class: "screen-title", "Reviews" }
             label { class: "filter",
                 span { "Review state" }
@@ -99,8 +91,6 @@ pub fn ReviewScreen() -> Element {
                 onclick: move |_| async move { state.refresh().await },
                 if loading { "Loading…" } else { "Refresh" }
             }
-            crate::toolbar::SettingsButton {}
-            crate::toolbar::GuideButton {}
         }
         ReviewNotice {}
         div { class: "reviews",

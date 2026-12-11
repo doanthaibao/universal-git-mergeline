@@ -3,13 +3,12 @@
 
 use dioxus::prelude::*;
 
-use crate::review_state::ReviewState;
-use crate::state::{AppState, RemoteOp, Tab, UpdateStatus};
+use crate::icons::{Glyph, Icon};
+use crate::state::{AppState, RemoteOp, Tab};
 
 #[component]
 pub fn Toolbar() -> Element {
-    let state = use_context::<AppState>();
-    let reviews = use_context::<ReviewState>();
+    let mut state = use_context::<AppState>();
     let repo_name = state
         .repo
         .read()
@@ -32,8 +31,8 @@ pub fn Toolbar() -> Element {
             button {
                 class: "tool",
                 "data-testid": "repo-button",
-                title: "Close this repository and show the list",
-                onclick: move |_| state.close(),
+                title: "Switch to another repository",
+                onclick: move |_| state.home_open.set(true),
                 span { class: "tool-label", "Repository" }
                 span { class: "tool-value", "{repo_name}" }
             }
@@ -75,6 +74,7 @@ pub fn Toolbar() -> Element {
                 "data-testid": "open-editor",
                 title: "Open this repository in your editor (⇧⌘E)",
                 onclick: move |_| state.open_in_editor(None),
+                Icon { glyph: Glyph::Code }
                 "Editor"
             }
             button {
@@ -82,23 +82,8 @@ pub fn Toolbar() -> Element {
                 "data-testid": "open-terminal",
                 title: "Open this repository in your terminal app (⇧⌘T)",
                 onclick: move |_| state.open_in_terminal(),
+                Icon { glyph: Glyph::Terminal }
                 "Terminal"
-            }
-            button {
-                class: "action quiet",
-                "data-testid": "open-reviews",
-                title: "Open requests on GitHub and GitLab (⌘3)",
-                onclick: move |_| reviews.show(),
-                "Reviews"
-                if !reviews.fresh.read().is_empty() {
-                    span {
-                        class: "tag approved update-tag",
-                        "data-testid": "review-badge",
-                        title: "New requests asking for your review",
-                        aria_label: "{reviews.fresh.read().len()} new requests asking for your review",
-                        "{reviews.fresh.read().len()}"
-                    }
-                }
             }
             div { class: "spacer" }
             div { class: "remote", role: "group", aria_label: "Remote",
@@ -107,6 +92,7 @@ pub fn Toolbar() -> Element {
                     "data-testid": "fetch",
                     disabled: busy,
                     onclick: move |_| async move { state.remote(RemoteOp::Fetch).await },
+                    Icon { glyph: Glyph::Fetch }
                     "Fetch"
                 }
                 button {
@@ -115,6 +101,7 @@ pub fn Toolbar() -> Element {
                     disabled: busy,
                     title: "Pull {head.behind} commits",
                     onclick: move |_| async move { state.remote(RemoteOp::Pull).await },
+                    Icon { glyph: Glyph::ArrowDown }
                     "Pull"
                     if head.behind > 0 {
                         span { class: "count", "↓{head.behind}" }
@@ -126,6 +113,7 @@ pub fn Toolbar() -> Element {
                     disabled: busy,
                     title: if head.upstream.is_some() { "Push {head.ahead} commits" } else { "Publish this branch" },
                     onclick: move |_| async move { state.remote(RemoteOp::Push).await },
+                    Icon { glyph: Glyph::ArrowUp }
                     if head.upstream.is_some() { "Push" } else { "Publish" }
                     if head.ahead > 0 {
                         span { class: "count", "↑{head.ahead}" }
@@ -135,47 +123,13 @@ pub fn Toolbar() -> Element {
                     class: "action quiet",
                     "data-testid": "refresh",
                     title: "Re-read the repository (⌘R)",
+                    aria_label: "Refresh",
                     onclick: move |_| async move { state.refresh().await },
-                    "Refresh"
+                    Icon { glyph: Glyph::Refresh }
                 }
             }
-            SettingsButton {}
-            GuideButton {}
         }
         NoticeBar {}
-    }
-}
-
-/// Opens Settings. Shown on every screen.
-#[component]
-pub fn SettingsButton() -> Element {
-    let mut state = use_context::<AppState>();
-    rsx! {
-        button {
-            class: "action quiet",
-            "data-testid": "open-settings",
-            title: "Settings (⌘,)",
-            onclick: move |_| state.settings_open.set(true),
-            "Settings"
-            if matches!(*state.update.read(), UpdateStatus::Available(_)) {
-                span { class: "tag approved update-tag", "data-testid": "update-tag", "Update" }
-            }
-        }
-    }
-}
-
-/// Opens the user guide.
-#[component]
-pub fn GuideButton() -> Element {
-    let mut state = use_context::<AppState>();
-    rsx! {
-        button {
-            class: "action quiet",
-            "data-testid": "open-guide",
-            title: "User guide (⌘/)",
-            onclick: move |_| state.guide_open.set(true),
-            "Help"
-        }
     }
 }
 
