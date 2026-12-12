@@ -273,7 +273,7 @@ pub fn connect(account: &Account) -> ForgeResult<Box<dyn Forge>> {
             return Err(ForgeError::NotSignedIn {
                 kind: account.kind,
                 host: account.host.clone(),
-            })
+            });
         }
     })
 }

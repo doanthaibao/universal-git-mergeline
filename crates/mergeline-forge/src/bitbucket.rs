@@ -337,7 +337,10 @@ impl Forge for Bitbucket {
 
     fn inbox(&self) -> ForgeResult<Vec<Request>> {
         let (pulls, viewer) = self.involved()?;
-        Ok(pulls.iter().map(|pull| self.to_request(pull, &viewer)).collect())
+        Ok(pulls
+            .iter()
+            .map(|pull| self.to_request(pull, &viewer))
+            .collect())
     }
 
     fn review_requests(&self) -> ForgeResult<Vec<Request>> {
@@ -387,10 +390,7 @@ impl Forge for Bitbucket {
                     author: commit
                         .author
                         .and_then(|author| {
-                            author
-                                .user
-                                .map(|user| user.label())
-                                .or(Some(author.raw))
+                            author.user.map(|user| user.label()).or(Some(author.raw))
                         })
                         .unwrap_or_default(),
                 })
@@ -466,8 +466,10 @@ impl Forge for Bitbucket {
                 .iter()
                 .filter(|c| c.parent.as_ref().is_some_and(|p| p.id == root.id) && !c.deleted)
                 .collect();
-            let anchor = root.inline.as_ref().and_then(|inline| {
-                match (inline.to, inline.from) {
+            let anchor = root
+                .inline
+                .as_ref()
+                .and_then(|inline| match (inline.to, inline.from) {
                     (Some(line), _) => Some(Anchor {
                         path: inline.path.clone(),
                         line,
@@ -479,8 +481,7 @@ impl Forge for Bitbucket {
                         side: Side::Old,
                     }),
                     (None, None) => None,
-                }
-            });
+                });
             let comment = |c: &PullComment| Comment {
                 author: c.user.label(),
                 body: c.content.raw.clone(),
@@ -522,7 +523,7 @@ impl Forge for Bitbucket {
             (None, None) => {
                 return Err(ForgeError::Unexpected {
                     detail: "the line has no number to attach a comment to".to_string(),
-                })
+                });
             }
         };
         self.http.post(
@@ -554,11 +555,7 @@ impl Forge for Bitbucket {
             .ok_or_else(|| ForgeError::Unexpected {
                 detail: "this thread cannot be resolved".to_string(),
             })?;
-        let path = format!(
-            "{}/comments/{}/resolve",
-            Self::pull_path(id),
-            resolution.id
-        );
+        let path = format!("{}/comments/{}/resolve", Self::pull_path(id), resolution.id);
         if resolved {
             self.http.post(&path, None)
         } else {

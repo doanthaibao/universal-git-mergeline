@@ -1052,9 +1052,7 @@ fn bb_page(values: Vec<Value>) -> String {
 }
 
 fn bb_routes() -> Vec<(&'static str, u16, String)> {
-    let participant = |user: Value, approved: bool, state: Option<&str>| {
-        json!({ "user": user, "role": "REVIEWER", "approved": approved, "state": state })
-    };
+    let participant = |user: Value, approved: bool, state: Option<&str>| json!({ "user": user, "role": "REVIEWER", "approved": approved, "state": state });
     let fields = "fields=%2Bvalues.participants%2C%2Bvalues.reviewers";
     vec![
         ("GET /user", 200, bb_user("me").to_string()),
@@ -1064,7 +1062,9 @@ fn bb_routes() -> Vec<(&'static str, u16, String)> {
             bb_page(vec![json!({ "slug": "acme" })]),
         ),
         (
-            leak(format!("GET /workspaces/acme/pullrequests/%7Bu-me%7D?state=OPEN&{fields}&pagelen=100")),
+            leak(format!(
+                "GET /workspaces/acme/pullrequests/%7Bu-me%7D?state=OPEN&{fields}&pagelen=100"
+            )),
             200,
             bb_page(vec![bb_pull(8, bb_user("me"), vec![])]),
         ),
@@ -1074,10 +1074,16 @@ fn bb_routes() -> Vec<(&'static str, u16, String)> {
             bb_page(vec![json!({ "slug": "app" })]),
         ),
         (
-            leak(format!("GET /repositories/acme/app/pullrequests?state=OPEN&q=reviewers.uuid%3D%22%7Bu-me%7D%22&{fields}&pagelen=100")),
+            leak(format!(
+                "GET /repositories/acme/app/pullrequests?state=OPEN&q=reviewers.uuid%3D%22%7Bu-me%7D%22&{fields}&pagelen=100"
+            )),
             200,
             bb_page(vec![
-                bb_pull(7, bb_user("ada"), vec![participant(bb_user("me"), true, None)]),
+                bb_pull(
+                    7,
+                    bb_user("ada"),
+                    vec![participant(bb_user("me"), true, None)],
+                ),
                 bb_pull(8, bb_user("me"), vec![]),
             ]),
         ),
@@ -1133,9 +1139,21 @@ fn bb_routes() -> Vec<(&'static str, u16, String)> {
                         "resolution": { "type": "comment_resolution" } }),
             ]),
         ),
-        ("POST /repositories/acme/app/pullrequests/7/comments", 200, "{}".to_string()),
-        ("POST /repositories/acme/app/pullrequests/7/approve", 200, "{}".to_string()),
-        ("DELETE /repositories/acme/app/pullrequests/7/approve", 204, "{}".to_string()),
+        (
+            "POST /repositories/acme/app/pullrequests/7/comments",
+            200,
+            "{}".to_string(),
+        ),
+        (
+            "POST /repositories/acme/app/pullrequests/7/approve",
+            200,
+            "{}".to_string(),
+        ),
+        (
+            "DELETE /repositories/acme/app/pullrequests/7/approve",
+            204,
+            "{}".to_string(),
+        ),
         (
             "POST /repositories/acme/app/pullrequests/7/request-changes",
             200,
@@ -1188,7 +1206,9 @@ fn bitbucket_inbox_joins_authored_and_reviewing_once() {
 fn bitbucket_detail_reads_participants_checks_and_sorted_commits() {
     let server = Server::start(bb_routes());
     let forge = Bitbucket::new(&server.base, "example.test", "me", "t");
-    let detail = forge.detail(&id(ForgeKind::Bitbucket, "acme/app", 7)).unwrap();
+    let detail = forge
+        .detail(&id(ForgeKind::Bitbucket, "acme/app", 7))
+        .unwrap();
     assert_eq!(
         (detail.source_branch.as_str(), detail.target_branch.as_str()),
         ("feature", "main")
@@ -1198,7 +1218,11 @@ fn bitbucket_detail_reads_participants_checks_and_sorted_commits() {
     assert_eq!(detail.approvers, ["me"]);
     assert_eq!(detail.changes_requested_by, ["bob"]);
     assert_eq!(
-        (detail.checks.passed, detail.checks.failed, detail.checks.pending),
+        (
+            detail.checks.passed,
+            detail.checks.failed,
+            detail.checks.pending
+        ),
         (1, 1, 1)
     );
     let shas: Vec<_> = detail.commits.iter().map(|c| c.sha.as_str()).collect();
@@ -1211,7 +1235,9 @@ fn bitbucket_detail_reads_participants_checks_and_sorted_commits() {
 fn bitbucket_threads_group_replies_and_resolution() {
     let server = Server::start(bb_routes());
     let forge = Bitbucket::new(&server.base, "example.test", "me", "t");
-    let threads = forge.threads(&id(ForgeKind::Bitbucket, "acme/app", 7)).unwrap();
+    let threads = forge
+        .threads(&id(ForgeKind::Bitbucket, "acme/app", 7))
+        .unwrap();
     assert_eq!(threads.len(), 3);
     let inline = &threads[1];
     assert_eq!(inline.id, "51");
@@ -1239,7 +1265,10 @@ fn bitbucket_threads_group_replies_and_resolution() {
         "a comment on a removed line anchors to the old side"
     );
     assert!(resolved.resolution.as_ref().unwrap().resolved);
-    assert!(threads[0].resolution.is_none(), "a plain comment cannot be resolved");
+    assert!(
+        threads[0].resolution.is_none(),
+        "a plain comment cannot be resolved"
+    );
 }
 
 #[test]
@@ -1292,7 +1321,12 @@ fn bitbucket_request_changes_posts_the_words_then_the_status() {
     let sent = server.sent();
     let targets: Vec<_> = sent
         .iter()
-        .map(|s| (s.method.as_str(), s.target.split('?').next().unwrap().to_string()))
+        .map(|s| {
+            (
+                s.method.as_str(),
+                s.target.split('?').next().unwrap().to_string(),
+            )
+        })
         .collect();
     let comment_at = targets
         .iter()
@@ -1330,8 +1364,5 @@ fn bitbucket_errors_read_the_nested_message() {
     let err = forge
         .approve(&id(ForgeKind::Bitbucket, "acme/app", 7))
         .unwrap_err();
-    assert_eq!(
-        err.to_string(),
-        "You cannot approve your own pull request."
-    );
+    assert_eq!(err.to_string(), "You cannot approve your own pull request.");
 }

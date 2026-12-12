@@ -584,7 +584,9 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         std::env::var_os("MERGELINE_CONFIG_DIR")
             .and_then(|dir| {
                 std::fs::read_to_string(
-                    Path::new(&dir).join("secrets").join("bitbucket:bitbucket.org"),
+                    Path::new(&dir)
+                        .join("secrets")
+                        .join("bitbucket:bitbucket.org"),
                 )
                 .ok()
             })
@@ -1419,7 +1421,10 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     wait_for(
         "the review's words in the conversation",
-        &text_has("[data-testid=conversation]", "Please fix the palette first."),
+        &text_has(
+            "[data-testid=conversation]",
+            "Please fix the palette first.",
+        ),
     )
     .await?;
     report("a review asking for changes is sent from the comment box on Bitbucket");
@@ -1443,7 +1448,11 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     fill("[data-testid=reply-box]", "Will do.").await?;
     click("[data-testid=reply-send]").await?;
-    wait_for("the reply in the thread", &text_has(panel_threads, "Will do.")).await?;
+    wait_for(
+        "the reply in the thread",
+        &text_has(panel_threads, "Will do."),
+    )
+    .await?;
     let toggle = "[data-testid=line-panel] [data-testid=resolve-thread]";
     click(toggle).await?;
     wait_for(

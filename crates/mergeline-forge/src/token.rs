@@ -141,7 +141,10 @@ fn environment(account: &Account) -> Option<Secret> {
 fn cli_tool(account: &Account) -> Option<Secret> {
     let (tool, arguments): (&str, Vec<&str>) = match account.kind {
         ForgeKind::GitHub => ("gh", vec!["auth", "token", "--hostname", &account.host]),
-        ForgeKind::GitLab => ("glab", vec!["config", "get", "token", "--host", &account.host]),
+        ForgeKind::GitLab => (
+            "glab",
+            vec!["config", "get", "token", "--host", &account.host],
+        ),
         ForgeKind::Bitbucket => return None,
     };
     run(tool, &arguments)
