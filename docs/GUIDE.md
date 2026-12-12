@@ -4,7 +4,7 @@ This is the guide the app shows under Help > User Guide. The keyboard shortcuts 
 
 ## Getting started
 
-Universal Git Desktop does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub and GitLab.
+Universal Git Desktop does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub, GitLab and Bitbucket.
 
 1. Choose File > Open Repository (⌘O) and pick a folder that holds a Git repository. Any folder inside the repository works.
 2. The Changes tab lists what you have edited. Select a file to see its changes.
@@ -19,18 +19,19 @@ The strip down the left edge takes you everywhere:
 - Requests lists your pull and merge requests. A number on it counts new requests for your review.
 - At the bottom: Help, Settings (a dot means an update is available), and your accounts.
 
-## Connecting GitHub and GitLab
+## Connecting GitHub, GitLab and Bitbucket
 
-The app signs in through each forge's own command-line tool: gh for GitHub, glab for GitLab. Your password and token stay with that tool; the app only asks it for permission to act for you.
+GitHub and GitLab sign in through each forge's own command-line tool: gh for GitHub, glab for GitLab. Your password and token stay with that tool; the app only asks it for permission to act for you. Bitbucket has no such tool, so its token is pasted into the app and kept in the Mac's credential store.
 
 1. Open Settings (⌘,) and look at Accounts.
 2. If a tool is missing, press "Install gh with Homebrew" or "Install glab with Homebrew". Without Homebrew, the button opens the tool's install page instead.
 3. Press "Sign in…". A Terminal window opens and the tool asks a few questions, then opens your browser to finish.
 4. Back in the app, press "Check accounts". The row should read "Signed in as" followed by your name.
 
-- You only need the forges you use. One of the two is enough.
+- You only need the forges you use. One of the three is enough.
+- For Bitbucket: press "Paste an API token…" on its row, then "Make a token" to open the token page. Choose Bitbucket as the app and give the token read access to user data, workspaces and repositories, and read and write access to pull requests. Paste it with your Bitbucket user name or Atlassian email and press Save.
 - For a company's own GitLab or a GitHub Enterprise server, type its address under "Add a server" and press Add, then "Sign in…" on the row that appears.
-- To sign out or switch account, run gh auth logout or glab auth logout in Terminal, then sign in again.
+- To sign out of GitHub or GitLab or switch account, run gh auth logout or glab auth logout in Terminal, then sign in again.
 
 ## Changes: staging and committing
 

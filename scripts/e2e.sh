@@ -49,12 +49,13 @@ for _ in $(seq 1 50); do
   sleep 0.1
 done
 
-MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" \
+MERGELINE_E2E=1 MERGELINE_CONFIG_DIR="$work/config" MERGELINE_NO_KEYRING=1 \
   MERGELINE_GITHUB_API="http://127.0.0.1:$port/gh" GITHUB_TOKEN=mock-token \
   MERGELINE_UPDATE_API="http://127.0.0.1:$port/gh" \
   MERGELINE_OPEN_LOG="$work/opened.log" \
   MERGELINE_NOTIFY_LOG="$work/notified.log" MERGELINE_NOTIFY_SECONDS=1 \
   MERGELINE_E2E_TRIGGER="$work/trigger" \
+  MERGELINE_BITBUCKET_API="http://127.0.0.1:$port/bb" \
   MERGELINE_GITLAB_API="http://127.0.0.1:$port/gl" GITLAB_TOKEN=mock-token \
   "$MERGELINE_BIN" "$repo"
 
@@ -74,7 +75,7 @@ check_setup() {
     exit 1
   fi
 }
-check_setup "$bare" $'GitHub: not-installed | How to install gh\nGitLab: not-installed | How to install glab'
-check_setup "$work/brew-only" $'GitHub: not-installed | Install gh with Homebrew\nGitLab: not-installed | Install glab with Homebrew'
+check_setup "$bare" $'GitHub: not-installed | How to install gh\nGitLab: not-installed | How to install glab\nBitbucket: signed-out | Paste an API token…'
+check_setup "$work/brew-only" $'GitHub: not-installed | Install gh with Homebrew\nGitLab: not-installed | Install glab with Homebrew\nBitbucket: signed-out | Paste an API token…'
 echo "ok - Settings offers to install each forge tool, with Homebrew when it is there"
 

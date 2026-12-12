@@ -363,6 +363,8 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .account-host { color: var(--ink-soft); font-weight: 400; }
 .account-state { margin: 2px 0 0; color: var(--ink-soft); font-size: 12px; }
 .account-row .account.error { margin: 4px 0 0; }
+.paste-token { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; flex-basis: 100%; margin-top: 4px; }
+.paste-token input.text { padding: 5px 8px; border: 1px solid var(--rule); border-radius: 6px; background: var(--pop); color: var(--ink); font: inherit; min-width: 180px; }
 .account-row:last-of-type { margin-bottom: 10px; }
 .account-text { flex: 1; min-width: 0; }
 

@@ -93,6 +93,13 @@ impl Http {
                 }
                 request.call()
             }
+            "DELETE" => {
+                let mut request = self.agent.delete(&url);
+                for (name, value) in &self.headers {
+                    request = request.header(*name, value);
+                }
+                request.call()
+            }
             _ => {
                 let mut request = match method {
                     "PUT" => self.agent.put(&url),
@@ -176,6 +183,10 @@ impl Http {
     pub fn put(&self, path: &str, body: &Value) -> ForgeResult<()> {
         self.send("PUT", path, None, Some(body)).map(drop)
     }
+
+    pub fn delete(&self, path: &str) -> ForgeResult<()> {
+        self.send("DELETE", path, None, None).map(drop)
+    }
 }
 
 /// Status phrases a forge sends in place of an explanation.
@@ -227,19 +238,35 @@ fn error_message(body: &str) -> String {
     let Ok(value) = serde_json::from_str::<Value>(body) else {
         return String::new();
     };
-    let summary = match value.get("message").or_else(|| value.get("error")) {
-        Some(Value::String(text)) => text.clone(),
-        Some(Value::Array(items)) => items
-            .iter()
-            .map(|item| {
-                item.as_str()
-                    .map_or_else(|| item.to_string(), str::to_string)
-            })
-            .collect::<Vec<_>>()
-            .join("; "),
-        Some(other) => other.to_string(),
-        None => String::new(),
+    // Bitbucket nests its explanation: {"error": {"message": "..."}}.
+    let nested = value
+        .get("error")
+        .and_then(Value::as_object)
+        .and_then(|error| error.get("message"))
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    // GitLab sometimes nests a list or object in `message` instead.
+    let direct = match value.get("message") {
+        Some(Value::String(text)) => Some(text.clone()),
+        Some(Value::Array(items)) => Some(
+            items
+                .iter()
+                .map(|item| {
+                    item.as_str()
+                        .map_or_else(|| item.to_string(), str::to_string)
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+        ),
+        Some(other) => Some(other.to_string()),
+        None => None,
     };
+    let plain_error = match value.get("error") {
+        Some(Value::String(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let summary = nested.or(direct).or(plain_error).unwrap_or_default();
+
     let details: Vec<String> = value
         .get("errors")
         .and_then(Value::as_array)

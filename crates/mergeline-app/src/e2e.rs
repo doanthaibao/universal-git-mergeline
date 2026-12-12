@@ -564,6 +564,37 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         &text_has(&account("GitLab"), "Signed in as me"),
     )
     .await?;
+    // Bitbucket has no command-line tool: paste a token instead.
+    let bb = "[data-testid=account-row][data-kind=Bitbucket]";
+    wait_for(
+        "Bitbucket waiting for a pasted token",
+        &exists("[data-testid=account-row][data-kind=Bitbucket][data-state=signed-out]"),
+    )
+    .await?;
+    click(&format!("{bb} [data-testid=paste-open]")).await?;
+    fill(&format!("{bb} [data-testid=paste-user]"), "me").await?;
+    fill(&format!("{bb} [data-testid=paste-token]"), "mock-token").await?;
+    click(&format!("{bb} [data-testid=paste-save]")).await?;
+    wait_for(
+        "Bitbucket signed in",
+        &text_has(&account("Bitbucket"), "Signed in as me"),
+    )
+    .await?;
+    let secret = || {
+        std::env::var_os("MERGELINE_CONFIG_DIR")
+            .and_then(|dir| {
+                std::fs::read_to_string(
+                    Path::new(&dir).join("secrets").join("bitbucket:bitbucket.org"),
+                )
+                .ok()
+            })
+            .unwrap_or_default()
+    };
+    wait_until("the token kept in the credential store", || {
+        secret().contains("mock-token")
+    })
+    .await?;
+    report("a pasted API token signs Bitbucket in and is kept in the credential store");
     let hosts_file = || {
         std::env::var_os("MERGELINE_CONFIG_DIR")
             .and_then(|dir| std::fs::read_to_string(Path::new(&dir).join("hosts.json")).ok())
@@ -601,7 +632,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
     )
     .await?;
     click(&format!("{added} [data-testid=remove-host]")).await?;
-    wait_for("the server removed", &count("[data-testid=account-row]", 2)).await?;
+    wait_for("the server removed", &count("[data-testid=account-row]", 3)).await?;
     wait_until("and gone from disk", || {
         !hosts_file().contains("gitlab.example.test")
     })
@@ -949,13 +980,13 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     let panel_threads = "[data-testid=line-panel] [data-testid=thread]";
 
     click("[data-testid=open-reviews]").await?;
-    if let Err(why) = wait_for("four open requests from two forges", &count(rows, 4)).await {
+    if let Err(why) = wait_for("five open requests from three forges", &count(rows, 5)).await {
         let seen = js("return document.querySelector('.app').innerText.slice(0, 600);").await?;
         return Err(format!("{why}; the screen shows: {seen}"));
     }
     wait_for(
-        "both accounts signed in",
-        &count("[data-testid=account]", 2),
+        "all three accounts signed in",
+        &count("[data-testid=account]", 3),
     )
     .await?;
     wait_for(
@@ -974,12 +1005,12 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
          const same = getComputedStyle(tag).color === getComputedStyle(probe).color; probe.remove(); return same; })()",
     )
     .await?;
-    report("the inbox lists open requests from GitHub and GitLab");
+    report("the inbox lists open requests from GitHub, GitLab and Bitbucket");
 
     choose("[data-testid=filter-review]", "waiting").await?;
-    wait_for("three requests not reviewed", &count(rows, 3)).await?;
+    wait_for("four requests not reviewed", &count(rows, 4)).await?;
     choose("[data-testid=filter-author]", "others").await?;
-    wait_for("the one request waiting on me", &count(rows, 1)).await?;
+    wait_for("the two requests waiting on me", &count(rows, 2)).await?;
     wait_for("it to be the pull request", &exists(&request("acme/app#7"))).await?;
     choose("[data-testid=filter-review]", "reviewed").await?;
     wait_for("the one I approved", &exists(&request("group/app!2"))).await?;
@@ -988,7 +1019,7 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     choose("[data-testid=filter-review]", "any").await?;
     wait_for("my two requests", &count(rows, 2)).await?;
     choose("[data-testid=filter-author]", "any").await?;
-    wait_for("all four again", &count(rows, 4)).await?;
+    wait_for("all five again", &count(rows, 5)).await?;
     report("the review-state and author filters narrow the list and combine");
 
     click(&request("acme/app#7")).await?;
@@ -1343,6 +1374,107 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     report("a merge request can be compared with a version GitLab stored at an earlier push");
 
+    click(&request("team/mobile#3")).await?;
+    click("[data-testid=pane-conversation]").await?;
+    wait_for(
+        "the Bitbucket pull request's title",
+        &text_is("[data-testid=request-title]", "Dark mode"),
+    )
+    .await?;
+    wait_for(
+        "its checks, pending ones running",
+        &text_is("[data-testid=checks]", "Checks: 1 passed, 1 running"),
+    )
+    .await?;
+    wait_for(
+        "its two threads",
+        &count("[data-testid=conversation] [data-testid=thread]", 2),
+    )
+    .await?;
+    click("[data-testid=approve]").await?;
+    wait_for(
+        "the approval shown",
+        &text_is("[data-testid=approve]", "Revoke my approval"),
+    )
+    .await?;
+    click("[data-testid=approve]").await?;
+    wait_for(
+        "the approval revoked",
+        &text_is("[data-testid=approve]", "Approve"),
+    )
+    .await?;
+    report("approve and revoke on Bitbucket update the request");
+
+    fill("[data-testid=comment-box]", "Please fix the palette first.").await?;
+    click("[data-testid=comment-changes]").await?;
+    wait_for(
+        "the review sent",
+        &text_has("[data-testid=review-notice]", "Changes requested."),
+    )
+    .await?;
+    wait_for(
+        "the request to say who asked",
+        &text_is("[data-testid=changes-requested]", "Changes requested by me"),
+    )
+    .await?;
+    wait_for(
+        "the review's words in the conversation",
+        &text_has("[data-testid=conversation]", "Please fix the palette first."),
+    )
+    .await?;
+    report("a review asking for changes is sent from the comment box on Bitbucket");
+
+    click("[data-testid=pane-files]").await?;
+    wait_for(
+        "the Bitbucket pull request's diff",
+        &exists(".diff-window .row.added"),
+    )
+    .await?;
+    wait_for(
+        "a mark on the commented line",
+        &text_is(".diff-window .row.added [data-testid=thread-mark]", "1"),
+    )
+    .await?;
+    click(".diff-window .row.added").await?;
+    wait_for(
+        "the line named in the panel",
+        &text_is("[data-testid=line-place]", "src/style.rs:2"),
+    )
+    .await?;
+    fill("[data-testid=reply-box]", "Will do.").await?;
+    click("[data-testid=reply-send]").await?;
+    wait_for("the reply in the thread", &text_has(panel_threads, "Will do.")).await?;
+    let toggle = "[data-testid=line-panel] [data-testid=resolve-thread]";
+    click(toggle).await?;
+    wait_for(
+        "the thread marked resolved",
+        &exists("[data-testid=line-panel] [data-testid=resolved-tag]"),
+    )
+    .await?;
+    click(toggle).await?;
+    wait_for("the thread reopened", &text_is(toggle, "Resolve thread")).await?;
+    report("line comments on Bitbucket reply and resolve like the other forges");
+
+    let first_push = "d".repeat(12);
+    wait_for(
+        "an earlier commit to compare with",
+        &count("[data-testid=showing] option", 2),
+    )
+    .await?;
+    choose("[data-testid=showing]", &first_push).await?;
+    wait_for(
+        "what changed since that commit",
+        &text_has(".diff-window .row.removed .code", "dark = false"),
+    )
+    .await?;
+    choose("[data-testid=showing]", "").await?;
+    wait_for(
+        "the whole pull request again",
+        &exists(".diff-window .row.added"),
+    )
+    .await?;
+    report("a Bitbucket pull request can be compared with an earlier commit");
+
     click("[data-testid=rail-repo]").await?;
     wait_for(
         "the repository screen",
@@ -1357,7 +1489,7 @@ async fn review_steps(report: &mut impl FnMut(&str)) -> Step {
     .await?;
     wait_for(
         "the open request kept",
-        &text_is("[data-testid=request-title]", "Fix the log line"),
+        &text_is("[data-testid=request-title]", "Dark mode"),
     )
     .await?;
     report("Back returns to the repository; Cmd+3 reopens the reviews where they were");
@@ -1480,7 +1612,7 @@ pub async fn probe_accounts() {
         click("[data-testid=settings-nav-accounts]").await?;
         wait_for(
             "every account to be checked",
-            "[...document.querySelectorAll('[data-testid=account-row]')].length === 2 \
+            "[...document.querySelectorAll('[data-testid=account-row]')].length === 3 \
              && [...document.querySelectorAll('[data-testid=account-row]')].every((row) => row.dataset.state !== 'unknown')",
         )
         .await?;

@@ -11,10 +11,11 @@ use mergeline_core::review::ForgeKind;
 const EXTRA_FOLDERS: &[&str] = &["/opt/homebrew/bin", "/usr/local/bin"];
 
 /// The command-line tool each forge publishes.
-pub fn tool_name(kind: ForgeKind) -> &'static str {
+pub fn tool_name(kind: ForgeKind) -> Option<&'static str> {
     match kind {
-        ForgeKind::GitHub => "gh",
-        ForgeKind::GitLab => "glab",
+        ForgeKind::GitHub => Some("gh"),
+        ForgeKind::GitLab => Some("glab"),
+        ForgeKind::Bitbucket => None,
     }
 }
 
@@ -23,6 +24,8 @@ pub fn install_page(kind: ForgeKind) -> &'static str {
     match kind {
         ForgeKind::GitHub => "https://cli.github.com",
         ForgeKind::GitLab => "https://docs.gitlab.com/cli/",
+        // Bitbucket has no tool to install; sign-in is a pasted token.
+        ForgeKind::Bitbucket => "https://bitbucket.org",
     }
 }
 
@@ -60,7 +63,7 @@ pub struct ToolStatus {
 pub fn tool_status(kind: ForgeKind) -> ToolStatus {
     ToolStatus {
         kind,
-        tool: find_tool(tool_name(kind)),
+        tool: tool_name(kind).and_then(find_tool),
         homebrew: find_tool("brew"),
     }
 }
@@ -69,8 +72,11 @@ pub fn tool_status(kind: ForgeKind) -> ToolStatus {
 /// it fails.
 pub fn install_with_homebrew(kind: ForgeKind) -> Result<(), String> {
     let brew = find_tool("brew").ok_or("Homebrew is not installed.")?;
+    let Some(tool) = tool_name(kind) else {
+        return Err("This forge has no tool to install.".to_string());
+    };
     let output = Command::new(brew)
-        .args(["install", tool_name(kind)])
+        .args(["install", tool])
         .stdin(Stdio::null())
         // Homebrew's own housekeeping can take minutes and is not needed here.
         .env("HOMEBREW_NO_AUTO_UPDATE", "1")
@@ -86,10 +92,7 @@ pub fn install_with_homebrew(kind: ForgeKind) -> Result<(), String> {
         .rev()
         .find(|line| !line.trim().is_empty())
         .unwrap_or_default();
-    Err(format!(
-        "Homebrew could not install {}. {last}",
-        tool_name(kind)
-    ))
+    Err(format!("Homebrew could not install {tool}. {last}"))
 }
 
 /// A shell script that signs in to `host` with the tool at `tool`. Signing in
@@ -114,8 +117,9 @@ mod tests {
 
     #[test]
     fn each_forge_names_its_tool_and_sign_in_command() {
-        assert_eq!(tool_name(ForgeKind::GitHub), "gh");
-        assert_eq!(tool_name(ForgeKind::GitLab), "glab");
+        assert_eq!(tool_name(ForgeKind::GitHub), Some("gh"));
+        assert_eq!(tool_name(ForgeKind::GitLab), Some("glab"));
+        assert_eq!(tool_name(ForgeKind::Bitbucket), None);
         let script = sign_in_script(
             ForgeKind::GitLab,
             Path::new("/opt/homebrew/bin/glab"),

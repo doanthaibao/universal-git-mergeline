@@ -1,14 +1,24 @@
 # Changelog
 
+What changed in each version of Universal Git Desktop. The section for a
+version is also its release notes, and what the app shows when it offers the
+update.
+
+## Unreleased
+
+- Bitbucket Cloud joins GitHub and GitLab: the inbox lists its pull
+  requests, and opening one shows its conversation, checks and diff.
+  Commenting, replying, resolving threads, approving, asking for changes
+  and comparing with an earlier commit all work.
+- Sign in by pasting an API token, kept in the Mac's credential store.
+  Bitbucket needs this (it has no command-line tool); for GitHub and GitLab
+  it is an alternative to gh and glab.
+
 ## 0.4.1
 
 - Renamed to Universal Git Desktop, from Universal Git Mergeline. Settings,
   recent repositories and viewed marks carry over from either earlier
   folder.
-
-What changed in each version of Universal Git Desktop. The section for a
-version is also its release notes, and what the app shows when it offers the
-update.
 
 ## 0.4.0
 

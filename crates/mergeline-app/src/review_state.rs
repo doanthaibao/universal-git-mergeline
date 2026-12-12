@@ -74,7 +74,7 @@ pub fn filtered(requests: &[Request], review: ReviewFilter, author: AuthorFilter
 pub fn reviewed_word(kind: ForgeKind) -> &'static str {
     match kind {
         ForgeKind::GitHub => "Reviewed",
-        ForgeKind::GitLab => "Approved",
+        ForgeKind::GitLab | ForgeKind::Bitbucket => "Approved",
     }
 }
 
@@ -182,6 +182,7 @@ fn saved_hosts() -> Vec<Account> {
             let kind = match saved.kind.as_str() {
                 "github" => ForgeKind::GitHub,
                 "gitlab" => ForgeKind::GitLab,
+                "bitbucket" => ForgeKind::Bitbucket,
                 _ => return None,
             };
             Some(Account {
@@ -274,6 +275,15 @@ impl ReviewState {
     pub fn all_accounts(&self) -> Vec<Account> {
         let mut accounts = default_accounts();
         accounts.extend(self.hosts.read().iter().cloned());
+        // Bitbucket joins only once a sign-in exists for it, so users who
+        // have never touched it never see it.
+        let bitbucket = Account {
+            kind: ForgeKind::Bitbucket,
+            host: mergeline_forge::BITBUCKET_HOST.to_string(),
+        };
+        if !accounts.contains(&bitbucket) && mergeline_forge::token::available(&bitbucket) {
+            accounts.push(bitbucket);
+        }
         accounts
     }
 
@@ -312,6 +322,7 @@ impl ReviewState {
                 kind: match account.kind {
                     ForgeKind::GitHub => "github".to_string(),
                     ForgeKind::GitLab => "gitlab".to_string(),
+                    ForgeKind::Bitbucket => "bitbucket".to_string(),
                 },
                 host: account.host.clone(),
             })

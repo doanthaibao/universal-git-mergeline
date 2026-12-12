@@ -2268,6 +2268,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "keyring"
+version = "3.6.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eebcc3aff044e5944a8fbaf69eb277d11986064cba30c468730e8b9909fb551c"
+dependencies = [
+ "log",
+ "zeroize",
+]
+
+[[package]]
 name = "konst"
 version = "0.2.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2625,6 +2635,8 @@ version = "0.4.1"
 name = "mergeline-forge"
 version = "0.4.1"
 dependencies = [
+ "base64 0.22.1",
+ "keyring",
  "mergeline-core",
  "serde",
  "serde_json",

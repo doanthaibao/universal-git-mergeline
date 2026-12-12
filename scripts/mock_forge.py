@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""A stand-in for GitHub and GitLab, for scripts/e2e.sh.
+"""A stand-in for GitHub, GitLab and Bitbucket, for scripts/e2e.sh.
 
-Serves one pull request (acme/app#7) and one merge request (group/app!2) in
-full, plus one more of each for the inbox, and remembers approvals and
-comments so the app sees its own changes. GitHub lives under /gh, GitLab
-under /gl. Usage: mock_forge.py PORT
+Serves one pull request (acme/app#7), one merge request (group/app!2) and
+one Bitbucket pull request (team/mobile#3) in full, plus one more of each
+for the inbox, and remembers approvals and comments so the app sees its own
+changes. GitHub lives under /gh, GitLab under /gl, Bitbucket under /bb.
+Usage: mock_forge.py PORT
 """
 import json
 import os
@@ -51,8 +52,115 @@ state = {
         {"id": "d1", "individual_note": True, "notes": [
             {"author": {"username": "bob"}, "body": "Please look.", "created_at": NOW, "system": False}]}
     ],
+    "bb_approved": False,
+    "bb_changes": False,
+    "bb_comments": [
+        {"id": 60, "content": {"raw": "Please check the palette."}, "user": None,
+         "created_on": NOW, "inline": {"path": "src/style.rs", "to": 2}},
+        {"id": 61, "content": {"raw": "Looks close."}, "user": None, "created_on": NOW},
+    ],
     "next_id": 200,
 }
+
+
+BB_HEAD = "bbbbbbbbbbbb"
+
+
+def bb_user(nick):
+    return {"nickname": nick, "display_name": nick.title(), "uuid": "{u-%s}" % nick}
+
+
+state["bb_comments"][0]["user"] = bb_user("bob")
+state["bb_comments"][1]["user"] = bb_user("ada")
+
+
+def bb_pr():
+    return {"id": 3, "title": "Dark mode", "description": "Adds a **dark** mode.",
+            "state": "OPEN", "draft": False, "author": bb_user("ada"),
+            "participants": [{"user": bb_user("me"), "role": "REVIEWER",
+                              "approved": state["bb_approved"],
+                              "state": "changes_requested" if state["bb_changes"] else None}],
+            "source": {"branch": {"name": "dark-mode"}, "commit": {"hash": BB_HEAD},
+                       "repository": {"full_name": "team/mobile"}},
+            "destination": {"branch": {"name": "main"}, "commit": {"hash": "cccccccccccc"},
+                            "repository": {"full_name": "team/mobile"}},
+            "links": {"html": {"href": "https://example.test/team/mobile/pull-requests/3"}},
+            "updated_on": NOW}
+
+
+BB_DIFF = """diff --git a/src/style.rs b/src/style.rs
+--- a/src/style.rs
++++ b/src/style.rs
+@@ -1,3 +1,4 @@
+ fn theme() {
++    let dark = true;
+     paint();
+ }
+"""
+
+BB_COMPARE = """diff --git a/src/style.rs b/src/style.rs
+--- a/src/style.rs
++++ b/src/style.rs
+@@ -2,2 +2,2 @@
+-    let dark = false;
++    let dark = true;
+     paint();
+"""
+
+BB_FIRST = "dddddddddddd"
+
+
+def bitbucket(method, path, query, body):
+    pr = "/repositories/team/mobile/pullrequests/3"
+    if path == "/user":
+        return bb_user("me")
+    if path == "/workspaces":
+        return {"values": [{"slug": "team"}]}
+    if path == "/workspaces/team/pullrequests/{u-me}":
+        return {"values": []}
+    if path == "/repositories/team":
+        return {"values": [{"slug": "mobile"}]}
+    if path == "/repositories/team/mobile/pullrequests":
+        return {"values": [bb_pr()]}
+    if path == pr:
+        return bb_pr()
+    if path == pr + "/commits":
+        return {"values": [
+            {"hash": BB_HEAD, "message": "Add dark mode", "date": NOW,
+             "author": {"raw": "Ada <a@x>", "user": bb_user("ada")}},
+            {"hash": BB_FIRST, "message": "Start", "date": NOW, "author": None}]}
+    if path == pr + "/statuses":
+        return {"values": [{"state": "SUCCESSFUL"}, {"state": "INPROGRESS"}]}
+    if path == pr + "/diff":
+        return BB_DIFF
+    if path == f"/repositories/team/mobile/diff/{BB_FIRST}..{BB_HEAD}":
+        return BB_COMPARE
+    if path == pr + "/comments":
+        if method == "POST":
+            comment = {"id": next_id(), "content": {"raw": body["content"]["raw"]},
+                       "user": bb_user("me"), "created_on": NOW}
+            if "inline" in body:
+                comment["inline"] = body["inline"]
+            if "parent" in body:
+                comment["parent"] = body["parent"]
+            state["bb_comments"].append(comment)
+            return {}
+        return {"values": state["bb_comments"]}
+    if path == pr + "/approve":
+        state["bb_approved"] = method == "POST"
+        return {}
+    if path == pr + "/request-changes" and method == "POST":
+        state["bb_changes"] = True
+        return {}
+    if method in ("POST", "DELETE") and path.startswith(pr + "/comments/") and path.endswith("/resolve"):
+        wanted = int(path.split("/")[-2])
+        comment = next(c for c in state["bb_comments"] if c["id"] == wanted)
+        if method == "POST":
+            comment["resolution"] = {"type": "comment_resolution"}
+        else:
+            comment.pop("resolution", None)
+        return {}
+    return None
 
 
 def next_id():
@@ -243,8 +351,14 @@ class Handler(BaseHTTPRequestHandler):
                            {"name": "Universal-Git-Desktop-99.0.0-universal.dmg",
                             "browser_download_url": "https://example.test/app.dmg"}],
             }, 200
-        elif self.headers.get("Authorization") != "Bearer mock-token":
+        elif self.headers.get("Authorization") not in (
+            "Bearer mock-token",
+            "Basic bWU6bW9jay10b2tlbg==",  # me:mock-token
+        ):
             result, status = {"message": "Bad credentials"}, 401
+        elif parsed.path.startswith("/bb/"):
+            result = bitbucket(self.command, unquote(parsed.path[3:]), query, body)
+            status = 200
         elif parsed.path.startswith("/gh/"):
             result = github(self.command, parsed.path[3:], query, body, self.headers.get("Accept", ""))
             status = 200
@@ -263,7 +377,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    do_GET = do_POST = do_PUT = answer
+    do_GET = do_POST = do_PUT = do_DELETE = answer
 
     def log_message(self, *args):
         pass

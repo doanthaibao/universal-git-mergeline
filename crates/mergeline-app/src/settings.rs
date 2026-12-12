@@ -430,9 +430,9 @@ pub fn SettingsScreen() -> Element {
                     },
                     Section::Accounts => rsx! {
                     p { class: "hint",
-                        "The app signs in through each forge's own command-line tool, so your password never passes through it."
+                        "The app signs in through each forge's own command-line tool where there is one, or through an API token you paste. Tokens are kept in this Mac's credential store."
                     }
-                    for account in reviews.all_accounts() {
+                    for account in account_rows(&reviews) {
                         if let Some(tool) = tools.read().iter().find(|tool| tool.kind == account.kind).cloned() {
                             AccountRow {
                                 key: "{account.host}",
@@ -866,10 +866,26 @@ fn GitSection() -> Element {
     }
 }
 
+/// The accounts listed in Settings: every configured one, plus Bitbucket
+/// whether or not it is configured, since pasting a token is the only way
+/// in and the row is where that happens.
+fn account_rows(reviews: &ReviewState) -> Vec<mergeline_forge::Account> {
+    let mut accounts = reviews.all_accounts();
+    let bitbucket = mergeline_forge::Account {
+        kind: ForgeKind::Bitbucket,
+        host: mergeline_forge::BITBUCKET_HOST.to_string(),
+    };
+    if !accounts.contains(&bitbucket) {
+        accounts.push(bitbucket);
+    }
+    accounts
+}
+
 fn find_tools() -> Vec<ToolStatus> {
     vec![
         setup::tool_status(ForgeKind::GitHub),
         setup::tool_status(ForgeKind::GitLab),
+        setup::tool_status(ForgeKind::Bitbucket),
     ]
 }
 
@@ -934,19 +950,129 @@ enum Step {
     InstallByHand,
     /// The tool is installed but holds no sign-in, or the forge refused it.
     SignIn(String),
+    /// The forge has no tool; a pasted token is the way in. The string is
+    /// what went wrong with the last one, if anything did.
+    PasteToken(String),
     /// The forge has not been asked yet.
     Unknown,
     SignedIn(String),
 }
 
 fn step(tool: &ToolStatus, outcome: Option<&Result<(String, usize), String>>) -> Step {
+    // A working sign-in is a working sign-in, however it was found.
+    if let Some(Ok((viewer, _))) = outcome {
+        return Step::SignedIn(viewer.clone());
+    }
+    // A forge without a tool (Bitbucket) is reached only by pasting a token.
+    if setup::tool_name(tool.kind).is_none() {
+        return match outcome {
+            Some(Err(problem)) => Step::PasteToken(problem.clone()),
+            _ => Step::PasteToken(String::new()),
+        };
+    }
     match (&tool.tool, &tool.homebrew, outcome) {
-        // A token from the environment works without the tool.
-        (_, _, Some(Ok((viewer, _)))) => Step::SignedIn(viewer.clone()),
         (None, Some(_), _) => Step::InstallWithHomebrew,
         (None, None, _) => Step::InstallByHand,
         (Some(_), _, Some(Err(problem))) => Step::SignIn(problem.clone()),
-        (Some(_), _, None) => Step::Unknown,
+        (Some(_), _, _) => Step::Unknown,
+    }
+}
+
+/// Where a token for one forge is made, for the public hosts.
+fn token_page(kind: ForgeKind, host: &str) -> Option<&'static str> {
+    match (kind, host) {
+        (ForgeKind::GitHub, "github.com") => Some("https://github.com/settings/tokens"),
+        (ForgeKind::GitLab, "gitlab.com") => {
+            Some("https://gitlab.com/-/user_settings/personal_access_tokens")
+        }
+        (ForgeKind::Bitbucket, "bitbucket.org") => {
+            Some("https://id.atlassian.com/manage-profile/security/api-tokens")
+        }
+        _ => None,
+    }
+}
+
+/// The paste-a-token form. Bitbucket needs a user name or email with its
+/// token; the others take the token alone.
+#[component]
+fn PasteToken(kind: ForgeKind, host: String, on_saved: EventHandler<()>) -> Element {
+    let mut open = use_signal(|| false);
+    let mut user = use_signal(String::new);
+    let mut token = use_signal(String::new);
+    let mut problem = use_signal(|| None::<String>);
+    let needs_user = kind == ForgeKind::Bitbucket;
+
+    if !open() {
+        return rsx! {
+            button {
+                class: "action quiet",
+                "data-testid": "paste-open",
+                onclick: move |_| open.set(true),
+                "Paste an API token…"
+            }
+        };
+    }
+    rsx! {
+        div { class: "paste-token", "data-testid": "paste-form",
+            if needs_user {
+                input {
+                    class: "text",
+                    "data-testid": "paste-user",
+                    placeholder: "User name or email",
+                    aria_label: "User name or email",
+                    value: "{user}",
+                    oninput: move |e| user.set(e.value()),
+                }
+            }
+            input {
+                class: "text",
+                "data-testid": "paste-token",
+                r#type: "password",
+                placeholder: "API token",
+                aria_label: "API token",
+                value: "{token}",
+                oninput: move |e| token.set(e.value()),
+            }
+            button {
+                class: "action",
+                "data-testid": "paste-save",
+                disabled: token.read().trim().is_empty() || (needs_user && user.read().trim().is_empty()),
+                onclick: move |_| {
+                    let account = mergeline_forge::Account {
+                        kind,
+                        host: host.clone(),
+                    };
+                    let user = user.read().trim().to_string();
+                    let user = needs_user.then_some(user.as_str());
+                    match mergeline_forge::token::store(&account, user, token.read().trim()) {
+                        Ok(()) => {
+                            problem.set(None);
+                            open.set(false);
+                            on_saved.call(());
+                        }
+                        Err(why) => problem.set(Some(why)),
+                    }
+                },
+                "Save"
+            }
+            button {
+                class: "action quiet",
+                "data-testid": "paste-cancel",
+                onclick: move |_| open.set(false),
+                "Cancel"
+            }
+            if let Some(page) = token_page(kind, &host) {
+                button {
+                    class: "action quiet",
+                    "data-testid": "token-page",
+                    onclick: move |_| platform::open_url(page),
+                    "Make a token"
+                }
+            }
+            if let Some(text) = problem.read().as_ref() {
+                p { class: "account error", "{text}" }
+            }
+        }
     }
 }
 
@@ -957,7 +1083,7 @@ fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> E
     let mut installing = use_signal(|| false);
     let mut problem = use_signal(|| None::<String>);
     let kind = tool.kind;
-    let name = setup::tool_name(kind);
+    let name = setup::tool_name(kind).unwrap_or("");
     let account = mergeline_forge::Account {
         kind,
         host: host.clone(),
@@ -973,7 +1099,7 @@ fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> E
     let step = step(&tool, outcome.as_ref());
     let state_name = match &step {
         Step::InstallWithHomebrew | Step::InstallByHand => "not-installed",
-        Step::SignIn(_) => "signed-out",
+        Step::SignIn(_) | Step::PasteToken(_) => "signed-out",
         Step::Unknown => "unknown",
         Step::SignedIn(_) => "signed-in",
     };
@@ -1000,6 +1126,9 @@ fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> E
                         },
                         Step::InstallWithHomebrew | Step::InstallByHand => rsx! {
                             span { "The {name} tool is not installed." }
+                        },
+                        Step::PasteToken(_) => rsx! {
+                            span { "Not signed in." }
                         },
                     }
                 }
@@ -1057,7 +1186,15 @@ fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> E
                         "Sign in…"
                     }
                 },
+                Step::PasteToken(_) => rsx! {},
                 Step::Unknown | Step::SignedIn(_) => rsx! {},
+            }
+            if !matches!(step, Step::SignedIn(_) | Step::Unknown) {
+                PasteToken {
+                    kind,
+                    host: host.clone(),
+                    on_saved: move |_| on_changed.call(()),
+                }
             }
             if added {
                 button {

@@ -24,7 +24,7 @@ pub const GUIDE: &[Section] = &[
         title: "Getting started",
         parts: &[
             Part::Text(
-                "Universal Git Desktop does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub and GitLab.",
+                "Universal Git Desktop does two jobs in one window: everyday Git work in a repository on your Mac, and reviewing pull and merge requests on GitHub, GitLab and Bitbucket.",
             ),
             Part::Steps(&[
                 "Choose File > Open Repository (⌘O) and pick a folder that holds a Git repository. Any folder inside the repository works.",
@@ -44,10 +44,10 @@ pub const GUIDE: &[Section] = &[
         ],
     },
     Section {
-        title: "Connecting GitHub and GitLab",
+        title: "Connecting GitHub, GitLab and Bitbucket",
         parts: &[
             Part::Text(
-                "The app signs in through each forge's own command-line tool: gh for GitHub, glab for GitLab. Your password and token stay with that tool; the app only asks it for permission to act for you.",
+                "GitHub and GitLab sign in through each forge's own command-line tool: gh for GitHub, glab for GitLab. Your password and token stay with that tool; the app only asks it for permission to act for you. Bitbucket has no such tool, so its token is pasted into the app and kept in the Mac's credential store.",
             ),
             Part::Steps(&[
                 "Open Settings (⌘,) and look at Accounts.",
@@ -56,9 +56,10 @@ pub const GUIDE: &[Section] = &[
                 "Back in the app, press \"Check accounts\". The row should read \"Signed in as\" followed by your name.",
             ]),
             Part::Points(&[
-                "You only need the forges you use. One of the two is enough.",
+                "You only need the forges you use. One of the three is enough.",
+                "For Bitbucket: press \"Paste an API token…\" on its row, then \"Make a token\" to open the token page. Choose Bitbucket as the app and give the token read access to user data, workspaces and repositories, and read and write access to pull requests. Paste it with your Bitbucket user name or Atlassian email and press Save.",
                 "For a company's own GitLab or a GitHub Enterprise server, type its address under \"Add a server\" and press Add, then \"Sign in…\" on the row that appears.",
-                "To sign out or switch account, run gh auth logout or glab auth logout in Terminal, then sign in again.",
+                "To sign out of GitHub or GitLab or switch account, run gh auth logout or glab auth logout in Terminal, then sign in again.",
             ]),
         ],
     },
@@ -411,7 +412,7 @@ mod tests {
         };
         assert_eq!(
             titles("HOMEBREW"),
-            ["Connecting GitHub and GitLab"],
+            ["Connecting GitHub, GitLab and Bitbucket"],
             "found in the body, whatever the case"
         );
         assert!(titles("branches").contains(&"Branches"));

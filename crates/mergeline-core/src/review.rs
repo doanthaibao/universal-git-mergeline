@@ -5,6 +5,7 @@
 pub enum ForgeKind {
     GitHub,
     GitLab,
+    Bitbucket,
 }
 
 impl ForgeKind {
@@ -12,6 +13,7 @@ impl ForgeKind {
         match self {
             ForgeKind::GitHub => "GitHub",
             ForgeKind::GitLab => "GitLab",
+            ForgeKind::Bitbucket => "Bitbucket",
         }
     }
 
@@ -20,12 +22,13 @@ impl ForgeKind {
         match self {
             ForgeKind::GitHub => "pull request",
             ForgeKind::GitLab => "merge request",
+            ForgeKind::Bitbucket => "pull request",
         }
     }
 
     /// Whether a review on this forge can ask for changes through its API.
     pub fn has_change_requests(self) -> bool {
-        self == ForgeKind::GitHub
+        matches!(self, ForgeKind::GitHub | ForgeKind::Bitbucket)
     }
 
     /// The character this forge writes before a request's number.
@@ -33,6 +36,7 @@ impl ForgeKind {
         match self {
             ForgeKind::GitHub => '#',
             ForgeKind::GitLab => '!',
+            ForgeKind::Bitbucket => '#',
         }
     }
 }

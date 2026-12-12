@@ -1,11 +1,12 @@
 //! Talks to forges. GitHub and GitLab sit behind one [`Forge`] trait, so the
 //! rest of Mergeline never asks which one a request lives on.
 
+mod bitbucket;
 mod github;
 mod gitlab;
 mod http;
 pub mod setup;
-mod token;
+pub mod token;
 pub mod updates;
 
 use std::fmt;
@@ -15,6 +16,7 @@ use mergeline_core::review::{
     ForgeKind, LineTarget, Request, RequestDetail, RequestId, Thread, Version,
 };
 
+pub use bitbucket::Bitbucket;
 pub use github::GitHub;
 pub use gitlab::GitLab;
 
@@ -38,6 +40,7 @@ fn sign_in_command(kind: ForgeKind, host: &str) -> String {
     match kind {
         ForgeKind::GitHub => format!("gh auth login --hostname {host}"),
         ForgeKind::GitLab => format!("glab auth login --hostname {host}"),
+        ForgeKind::Bitbucket => String::new(),
     }
 }
 
@@ -90,11 +93,19 @@ fn plain_words(message: &str) -> String {
 impl fmt::Display for ForgeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            ForgeError::NotSignedIn { kind, host } if kind == &ForgeKind::Bitbucket => write!(
+                f,
+                "Not signed in to Bitbucket ({host}). Add an API token in Settings > Accounts,                  then refresh."
+            ),
             ForgeError::NotSignedIn { kind, host } => write!(
                 f,
                 "Not signed in to {} ({host}). Run `{}` in a terminal, then refresh.",
                 kind.name(),
                 sign_in_command(*kind, host)
+            ),
+            ForgeError::Unauthorized { kind, host } if kind == &ForgeKind::Bitbucket => write!(
+                f,
+                "{host} refused the saved sign-in. Check the API token in Settings > Accounts,                  then refresh."
             ),
             ForgeError::Unauthorized { kind, host } => write!(
                 f,
@@ -187,6 +198,9 @@ pub struct Account {
     pub host: String,
 }
 
+/// Bitbucket Cloud's only host.
+pub const BITBUCKET_HOST: &str = "bitbucket.org";
+
 /// The hosts checked when none are configured.
 pub fn default_accounts() -> Vec<Account> {
     vec![
@@ -228,24 +242,38 @@ pub fn clean_host(typed: &str) -> Option<String> {
 
 /// Finds the sign-in for `account` and returns a client for it.
 ///
-/// The token comes from the forge's command-line tool (`gh` or `glab`), or
-/// from `GITHUB_TOKEN` / `GITLAB_TOKEN`. `MERGELINE_GITHUB_API` and
-/// `MERGELINE_GITLAB_API` point the client at another API address, for tests.
+/// The token comes from the environment, the forge's command-line tool (`gh`
+/// or `glab`), or one pasted and kept in the system's credential store.
+/// `MERGELINE_GITHUB_API` and the like point the client at another API
+/// address, for tests.
 pub fn connect(account: &Account) -> ForgeResult<Box<dyn Forge>> {
-    let token = token::find(account).ok_or_else(|| ForgeError::NotSignedIn {
+    use token::Secret;
+    let secret = token::find(account).ok_or_else(|| ForgeError::NotSignedIn {
         kind: account.kind,
         host: account.host.clone(),
     })?;
-    Ok(match account.kind {
-        ForgeKind::GitHub => {
+    Ok(match (account.kind, secret) {
+        (ForgeKind::GitHub, Secret::Token(token)) => {
             let base = std::env::var("MERGELINE_GITHUB_API")
                 .unwrap_or_else(|_| github::api_base(&account.host));
-            Box::new(GitHub::new(&base, &account.host, &token))
+            Box::new(GitHub::new(&base, &account.host, &token)) as Box<dyn Forge>
         }
-        ForgeKind::GitLab => {
+        (ForgeKind::GitLab, Secret::Token(token)) => {
             let base = std::env::var("MERGELINE_GITLAB_API")
                 .unwrap_or_else(|_| format!("https://{}/api/v4", account.host));
             Box::new(GitLab::new(&base, &account.host, &token))
+        }
+        (ForgeKind::Bitbucket, Secret::UserToken(user, token)) => {
+            let base = std::env::var("MERGELINE_BITBUCKET_API")
+                .unwrap_or_else(|_| "https://api.bitbucket.org/2.0".to_string());
+            Box::new(Bitbucket::new(&base, &account.host, &user, &token))
+        }
+        // A stored token in the wrong shape for its forge counts as no sign-in.
+        _ => {
+            return Err(ForgeError::NotSignedIn {
+                kind: account.kind,
+                host: account.host.clone(),
+            })
         }
     })
 }

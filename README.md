@@ -1,8 +1,8 @@
 # Universal Git Desktop
 
 A native Git client written in Rust: local Git work and merge/pull request
-review on GitHub and GitLab in one window. macOS first; Windows and Linux
-follow.
+review on GitHub, GitLab and Bitbucket in one window. macOS first; Windows
+and Linux follow.
 
 [![ci](https://github.com/doanthaibao/universal-git-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/doanthaibao/universal-git-desktop/actions/workflows/ci.yml)
 
@@ -55,16 +55,18 @@ cargo run --release -p mergeline-app -- ~/code/project
 ![The review inbox in the dark theme](docs/screenshots/reviews.png)
 
 - Reviews: one list of the open pull and merge requests that involve you on
-  GitHub and GitLab, filtered by review state and by author.
+  GitHub, GitLab and Bitbucket, filtered by review state and by author.
 - A notification when a new request names you as reviewer; the count shows
   on the rail until you look.
 - Open a request to read its description, commits, checks and conversation —
   formatted, not raw Markdown — and its diff, without cloning the
   repository.
 - Comment on a request or on a line of its diff, reply in a thread, resolve
-  a thread, approve, take an approval back, and (on GitHub) ask for changes.
+  a thread, approve, take an approval back, and (on GitHub and Bitbucket)
+  ask for changes.
 - Narrow a request's diff to what changed since an earlier point: a stored
-  version on GitLab (one per push), an earlier commit on GitHub.
+  version on GitLab (one per push), an earlier commit on GitHub and
+  Bitbucket.
 - Mark files of a request as viewed. A file whose diff changes afterwards
   shows as unviewed again. The marks are kept on this Mac only.
 
@@ -79,17 +81,21 @@ cargo run --release -p mergeline-app -- ~/code/project
 - A user guide in the app (Help, or ⌘/) and in
   [docs/GUIDE.md](docs/GUIDE.md).
 
-## Signing in to GitHub and GitLab
+## Signing in
 
-The app uses the sign-in that each forge's own tool already holds, so there
-is nothing to set up in the app:
+GitHub and GitLab use the sign-in that each forge's own tool already holds,
+so there is nothing to set up in the app:
 
 ```sh
 gh auth login      # GitHub
 glab auth login    # GitLab
 ```
 
-`GITHUB_TOKEN` and `GITLAB_TOKEN` work too.
+`GITHUB_TOKEN` and `GITLAB_TOKEN` work too. Bitbucket has no such tool:
+paste an API token under Settings > Accounts ("Make a token" opens the token
+page; the token needs read access to user data, workspaces and repositories,
+and read and write access to pull requests). Pasted tokens are kept in the
+Mac's credential store, and pasting works for GitHub and GitLab too.
 
 For a company's own GitLab or a GitHub Enterprise server, add its address
 under Settings > Accounts, then press "Sign in…" on its row.
@@ -132,8 +138,9 @@ under Settings > Accounts, then press "Sign in…" on its row.
   passphrase. Remotes need a credential helper or an SSH agent.
 - Images in descriptions and comments are not loaded; each is shown as a
   link. Loading one would tell its server who is reading.
-- Asking for changes works on GitHub only. Editing and deleting comments,
-  and merging, are done on the forge.
+- Asking for changes works on GitHub and Bitbucket; GitLab's API has no
+  such review. Editing and deleting comments, and merging, are done on the
+  forge.
 - While a diff is compared with an earlier version, comments and viewed
   marks are set aside; they belong to the request's whole diff. The
   comparison always runs to the request's current head.
@@ -143,7 +150,8 @@ under Settings > Accounts, then press "Sign in…" on its row.
   under Script Editor rather than the app's name.
 - The account button's "sync settings" row is a promise, not yet a feature.
 - The inbox reads up to 100 requests per GitHub search and 1,000 per GitLab
-  list.
+  list. On Bitbucket, reviewer requests are found by scanning each
+  repository in your workspaces, which is slower the more you have.
 - Built and run on macOS only so far.
 
 ## Checks
@@ -154,16 +162,14 @@ scripts/check_contrast.py  # both themes' text colours meet WCAG AA on their bac
 ./scripts/e2e.sh           # drives the real window against a throwaway repository
                            # and a stand-in forge; posts nothing real
 
-# Read-only check against your real GitHub and GitLab accounts:
+# Read-only check against your real accounts:
 cargo test -p mergeline-forge --test live -- --ignored --nocapture
 ```
 
 ## Where it is going
 
-- Sign in by pasting a token, kept in the Keychain, as an alternative to
-  the forge tools.
-- Bitbucket.
 - A signed and notarised build, and updates that install themselves.
+- Native notifications under the app's own name.
 - Windows, then Linux.
 
 [docs/PLAN.md](docs/PLAN.md) has the reasoning and the detail.
