@@ -1134,8 +1134,12 @@ fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> E
                         Step::InstallWithHomebrew | Step::InstallByHand => rsx! {
                             span { "The {name} tool is not installed." }
                         },
-                        Step::PasteToken(_) => rsx! {
-                            span { "Not signed in." }
+                        Step::PasteToken(problem) => rsx! {
+                            if problem.is_empty() {
+                                span { "Not signed in." }
+                            } else {
+                                span { "Not signed in. {problem}" }
+                            }
                         },
                     }
                 }

@@ -4,8 +4,14 @@ What changed in each version of Universal Git Desktop. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
-## Unreleased
+## 0.5.1
 
+- Sign-in with a pasted token did not work at all: the credential library
+  was built without its macOS backend, so it kept tokens in memory only
+  and the keychain stayed empty. Tokens now reach the real keychain, and a
+  probe test exercises the real store so this cannot regress silently.
+- When a pasted token does not sign in, the row says why (a wrong token,
+  missing scopes, a network problem) instead of only "Not signed in."
 - Accounts: the Bitbucket row no longer shows its host as if it were a
   server you added, nor offers to remove it; the paste-token form wraps
   below its row instead of squeezing into it, and where pasting is the only

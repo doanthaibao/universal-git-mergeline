@@ -891,7 +891,7 @@ async fn settings_steps(report: &mut impl FnMut(&str)) -> Step {
         "and show it",
         &text_is(
             "[data-testid=guide-page] > h2",
-            "Connecting GitHub and GitLab",
+            "Connecting GitHub, GitLab and Bitbucket",
         ),
     )
     .await?;
