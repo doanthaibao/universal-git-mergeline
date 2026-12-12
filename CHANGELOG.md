@@ -4,7 +4,7 @@ What changed in each version of Universal Git Desktop. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
-## Unreleased
+## 0.5.0
 
 - Bitbucket Cloud joins GitHub and GitLab: the inbox lists its pull
   requests, and opening one shows its conversation, checks and diff.

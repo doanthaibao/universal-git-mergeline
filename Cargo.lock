@@ -2613,7 +2613,7 @@ dependencies = [
 
 [[package]]
 name = "mergeline-app"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "dioxus",
  "dirs 7.0.0",
@@ -2629,11 +2629,11 @@ dependencies = [
 
 [[package]]
 name = "mergeline-core"
-version = "0.4.1"
+version = "0.5.0"
 
 [[package]]
 name = "mergeline-forge"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "base64 0.22.1",
  "keyring",
@@ -2645,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "mergeline-git"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "mergeline-core",
  "tempfile",
@@ -2653,7 +2653,7 @@ dependencies = [
 
 [[package]]
 name = "mergeline-view"
-version = "0.4.1"
+version = "0.5.0"
 dependencies = [
  "mergeline-core",
  "mergeline-git",

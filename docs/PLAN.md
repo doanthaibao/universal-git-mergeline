@@ -174,14 +174,12 @@ Four pieces of work, in the order planned. The interface crate is the only
 platform-bound code; the core, git, forge and view crates already build
 anywhere.
 
-**1. Bitbucket (next release).** A third forge behind the same `Forge`
-trait. Bitbucket Cloud's API covers nearly everything the trait asks,
-including requesting changes and resolving threads. What it does not have
-is a sign-in tool of its own, so this work starts with what was always
-planned: pasting a token, kept in the system keychain (the `keyring` crate
-covers macOS, Windows and Linux). The paste flow then serves GitHub and
-GitLab as an alternative to their tools. Only bitbucket.org is covered;
-self-hosted Bitbucket (Data Center) is a different API and out of scope.
+**1. Bitbucket — done in 0.5.0.** A third forge behind the same `Forge`
+trait, with requesting changes and resolving threads. Since Bitbucket has
+no sign-in tool of its own, tokens are pasted and kept in the system
+credential store (the `keyring` crate), which also serves GitHub and GitLab
+as an alternative to their tools. Only bitbucket.org is covered; self-hosted
+Bitbucket (Data Center) is a different API and out of scope.
 
 **2. Platform abstraction.** The macOS-only code in the interface —
 opening apps, picking editors and terminals, notifications, revealing
