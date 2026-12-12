@@ -168,14 +168,38 @@ it on a version tag.
   `scripts/icon.py`. The rail's account button carries the future
   settings-sync row, as interface only.
 
-### Still to come
+### Still to come: the roadmap
 
-- Sign in by pasting a token, kept in the Keychain.
-- Native notifications under the app's own name.
-- A signed, notarised build (needs a paid Apple Developer account) and
-  updates that install themselves.
-- Bitbucket.
-- Windows, then Linux.
+Four pieces of work, in the order planned. The interface crate is the only
+platform-bound code; the core, git, forge and view crates already build
+anywhere.
+
+**1. Bitbucket (next release).** A third forge behind the same `Forge`
+trait. Bitbucket Cloud's API covers nearly everything the trait asks,
+including requesting changes and resolving threads. What it does not have
+is a sign-in tool of its own, so this work starts with what was always
+planned: pasting a token, kept in the system keychain (the `keyring` crate
+covers macOS, Windows and Linux). The paste flow then serves GitHub and
+GitLab as an alternative to their tools. Only bitbucket.org is covered;
+self-hosted Bitbucket (Data Center) is a different API and out of scope.
+
+**2. Platform abstraction.** The macOS-only code in the interface —
+opening apps, picking editors and terminals, notifications, revealing
+files — moves behind one small API with a module per operating system.
+Notifications move to a native library on all three systems, which also
+fixes macOS showing them under Script Editor.
+
+**3. Linux, then 4. Windows.** Each is: a CI job that builds and tests,
+the platform module written, packaging (an archive with a `.desktop` file
+on Linux, a zip on Windows), and the update check choosing the download
+for its system. What CI can prove is that the code builds and its tests
+pass; windows and menus on real machines are verified separately, and the
+README says honestly which is which.
+
+Deliberately not planned: self-hosted Bitbucket (Data Center), a conflict
+resolution view, installers that update themselves, and signed or notarised
+builds beyond what ad-hoc signing gives (a paid Apple Developer account
+would change that).
 
 ## Testing
 

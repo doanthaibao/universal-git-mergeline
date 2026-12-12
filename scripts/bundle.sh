@@ -68,7 +68,7 @@ PLIST
 codesign --force --deep --sign - "$app"
 codesign --verify --deep --strict "$app"
 
-dmg="$out/Universal-Git-Mergeline-$version-$suffix.dmg"
+dmg="$out/Universal-Git-Desktop-$version-$suffix.dmg"
 staging="$out/dmg"
 mkdir -p "$staging"
 cp -R "$app" "$staging/"
