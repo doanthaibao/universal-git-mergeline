@@ -1003,9 +1003,16 @@ fn PasteToken(kind: ForgeKind, host: String, on_saved: EventHandler<()>) -> Elem
     let needs_user = kind == ForgeKind::Bitbucket;
 
     if !open() {
+        // Where pasting is the only way in (Bitbucket) it is the row's main
+        // action; beside a Sign in button it stays quiet.
+        let class = if mergeline_forge::setup::tool_name(kind).is_none() {
+            "action"
+        } else {
+            "action quiet"
+        };
         return rsx! {
             button {
-                class: "action quiet",
+                class,
                 "data-testid": "paste-open",
                 onclick: move |_| open.set(true),
                 "Paste an API token…"
@@ -1088,8 +1095,8 @@ fn AccountRow(tool: ToolStatus, host: String, on_changed: EventHandler<()>) -> E
         kind,
         host: host.clone(),
     };
-    // The two public hosts are always listed; one the user added can go.
-    let added = !matches!(host.as_str(), "github.com" | "gitlab.com");
+    // The public hosts are always listed; one the user added can go.
+    let added = !matches!(host.as_str(), "github.com" | "gitlab.com" | "bitbucket.org");
     let outcome = reviews
         .accounts
         .read()

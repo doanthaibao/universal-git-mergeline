@@ -4,6 +4,13 @@ What changed in each version of Universal Git Desktop. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
+## Unreleased
+
+- Accounts: the Bitbucket row no longer shows its host as if it were a
+  server you added, nor offers to remove it; the paste-token form wraps
+  below its row instead of squeezing into it, and where pasting is the only
+  way in its button looks like one.
+
 ## 0.5.0
 
 - Bitbucket Cloud joins GitHub and GitLab: the inbox lists its pull

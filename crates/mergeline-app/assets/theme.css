@@ -358,7 +358,7 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 .file-jump:hover { background: var(--hover); }
 .file-jump.seen { color: var(--ink-faint); }
 
-.account-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.account-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
 .account-name { margin: 0; }
 .account-host { color: var(--ink-soft); font-weight: 400; }
 .account-state { margin: 2px 0 0; color: var(--ink-soft); font-size: 12px; }
