@@ -37,6 +37,9 @@ GH_COMPARE = """diff --git a/src/a.rs b/src/a.rs
 FIRST = "1" * 40
 OLD_HEAD = "d" * 40
 
+# A real local repository the clone steps can clone, as a file:// address.
+CLONE_SOURCE = os.environ.get("MOCK_CLONE_SOURCE", "https://example.test/no-source.git")
+
 state = {
     "gh_reviews": [],
     "gh_issue_comments": [
@@ -119,7 +122,12 @@ def bitbucket(method, path, query, body):
     if path == "/workspaces/team/pullrequests/{u-me}":
         return {"values": []}
     if path == "/repositories/team":
-        return {"values": [{"slug": "mobile"}]}
+        return {"values": [
+            {"slug": "mobile", "full_name": "team/mobile", "description": "The phone app.",
+             "is_private": True, "updated_on": NOW,
+             "links": {"html": {"href": "https://example.test/team/mobile"},
+                       "clone": [{"name": "ssh", "href": "git@example.test:team/mobile.git"},
+                                 {"name": "https", "href": CLONE_SOURCE}]}}]}
     if path == "/repositories/team/mobile/pullrequests":
         return {"values": [bb_pr()]}
     if path == pr:
@@ -191,6 +199,13 @@ def github(method, path, query, body, accept):
     pull = "/repos/acme/app/pulls/7"
     if path == "/user":
         return {"login": "me"}
+    if path == "/user/repos":
+        return [
+            {"full_name": "me/app", "description": "The app.", "clone_url": CLONE_SOURCE,
+             "html_url": "https://example.test/me/app", "updated_at": NOW, "private": True},
+            {"full_name": "me/blog", "description": "Writing.", "clone_url": CLONE_SOURCE + ".blog",
+             "html_url": "https://example.test/me/blog", "updated_at": NOW, "private": False},
+        ]
     if path == "/search/issues":
         q = query.get("q", [""])[0]
         if "reviewed-by" in q:
@@ -272,6 +287,12 @@ def gitlab(method, path, query, body):
     mr = "/projects/group%2Fapp/merge_requests/2"
     if path == "/user":
         return {"username": "me"}
+    if path == "/projects":
+        return [
+            {"path_with_namespace": "group/app", "description": "The app.",
+             "http_url_to_repo": CLONE_SOURCE, "web_url": "https://example.test/group/app",
+             "last_activity_at": NOW, "visibility": "private"},
+        ]
     if path == "/merge_requests":
         if int(query.get("page", ["1"])[0]) > 1:
             return []

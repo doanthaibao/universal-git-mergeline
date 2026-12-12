@@ -132,10 +132,32 @@ impl std::error::Error for ForgeError {}
 pub type ForgeResult<T> = Result<T, ForgeError>;
 
 /// One forge, signed in as one user.
+/// A repository on a forge that the signed-in user can clone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepoSummary {
+    /// `owner/name`, as the forge writes it.
+    pub full_name: String,
+    /// What the owner wrote about it; empty when there is nothing.
+    pub description: String,
+    /// The address to clone over HTTPS, without any sign-in embedded.
+    pub clone_url: String,
+    pub web_url: String,
+    pub updated: i64,
+    pub private: bool,
+}
+
 pub trait Forge: Send + Sync {
     fn kind(&self) -> ForgeKind;
 
     fn host(&self) -> &str;
+
+    /// Repositories the signed-in user owns or belongs to, recently active
+    /// first. `query` keeps only what it matches; empty keeps everything.
+    fn repositories(&self, query: &str) -> ForgeResult<Vec<RepoSummary>>;
+
+    /// The `Authorization` header value with which Git clones a repository
+    /// from this forge, built from the sign-in the client holds.
+    fn clone_authorization(&self) -> String;
 
     /// The signed-in user's name on this forge.
     fn viewer(&self) -> ForgeResult<String>;

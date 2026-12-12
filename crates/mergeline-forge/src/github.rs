@@ -13,7 +13,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::http::{Http, encode};
-use crate::{Forge, ForgeError, ForgeResult};
+use crate::{Forge, ForgeError, ForgeResult, RepoSummary};
 
 /// The API address for a GitHub host: github.com has its own; a GitHub
 /// Enterprise server serves the API under `/api/v3`.
@@ -39,6 +39,7 @@ fn graphql_address(api_base: &str) -> String {
 pub struct GitHub {
     http: Http,
     host: String,
+    token: String,
     graphql: String,
     viewer: OnceLock<String>,
 }
@@ -64,6 +65,18 @@ struct SearchItem {
     repository_url: String,
     html_url: String,
     updated_at: String,
+}
+
+#[derive(Deserialize)]
+struct UserRepo {
+    full_name: String,
+    #[serde(default)]
+    description: Option<String>,
+    clone_url: String,
+    html_url: String,
+    updated_at: String,
+    #[serde(default)]
+    private: bool,
 }
 
 #[derive(Deserialize)]
@@ -196,6 +209,7 @@ impl GitHub {
         Self {
             http: Http::new(ForgeKind::GitHub, host, api_base, headers),
             host: host.to_string(),
+            token: token.to_string(),
             graphql: graphql_address(api_base),
             viewer: OnceLock::new(),
         }
@@ -326,6 +340,43 @@ impl Forge for GitHub {
 
     fn host(&self) -> &str {
         &self.host
+    }
+
+    fn repositories(&self, query: &str) -> ForgeResult<Vec<RepoSummary>> {
+        let repos: Vec<UserRepo> = self.http.get_all(
+            "user/repos?sort=updated&affiliation=owner,collaborator,organization_member",
+        )?;
+        let needle = query.trim().to_lowercase();
+        Ok(repos
+            .into_iter()
+            .filter(|repo| {
+                needle.is_empty()
+                    || repo.full_name.to_lowercase().contains(&needle)
+                    || repo
+                        .description
+                        .as_deref()
+                        .unwrap_or_default()
+                        .to_lowercase()
+                        .contains(&needle)
+            })
+            .map(|repo| RepoSummary {
+                full_name: repo.full_name,
+                description: repo.description.unwrap_or_default(),
+                clone_url: repo.clone_url,
+                web_url: repo.html_url,
+                updated: parse_timestamp(&repo.updated_at).unwrap_or(0),
+                private: repo.private,
+            })
+            .collect())
+    }
+
+    fn clone_authorization(&self) -> String {
+        use base64::Engine as _;
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD
+                .encode(format!("x-access-token:{}", self.token))
+        )
     }
 
     fn viewer(&self) -> ForgeResult<String> {

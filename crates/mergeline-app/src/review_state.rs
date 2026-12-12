@@ -469,6 +469,17 @@ impl ReviewState {
         }
     }
 
+    /// A signed-in client for `account`, building and caching it the first
+    /// time. `None` when there is no sign-in for the account.
+    pub fn client(&mut self, account: &Account) -> Option<Arc<dyn Forge>> {
+        if let Some(client) = self.clients.peek().get(account) {
+            return Some(client.clone());
+        }
+        let client: Arc<dyn Forge> = Arc::from(connect(account).ok()?);
+        self.clients.write().insert(account.clone(), client.clone());
+        Some(client)
+    }
+
     fn client_for(&self, id: &RequestId) -> Option<Arc<dyn Forge>> {
         let account = Account {
             kind: id.kind,

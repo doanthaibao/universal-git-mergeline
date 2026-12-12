@@ -20,6 +20,20 @@ pub async fn pick_folder() -> Option<PathBuf> {
         .map(|folder| folder.path().to_path_buf())
 }
 
+/// A folder dialog with its own words, for choosing where a clone goes.
+pub async fn pick_folder_for(title: &str) -> Option<PathBuf> {
+    // The end-to-end check cannot click a native dialog, so it names the
+    // folder itself.
+    if let Some(path) = std::env::var_os("MERGELINE_PICK_FOLDER") {
+        return Some(PathBuf::from(path));
+    }
+    rfd::AsyncFileDialog::new()
+        .set_title(title)
+        .pick_folder()
+        .await
+        .map(|folder| folder.path().to_path_buf())
+}
+
 /// Where the app keeps its own files. `MERGELINE_CONFIG_DIR` overrides the
 /// system location, so tests never touch the user's real list.
 fn config_dir() -> Option<PathBuf> {

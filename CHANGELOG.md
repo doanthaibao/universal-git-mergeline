@@ -4,6 +4,13 @@ What changed in each version of Universal Git Desktop. The section for a
 version is also its release notes, and what the app shows when it offers the
 update.
 
+## 0.6.0
+
+- Home can clone: search the repositories you own or belong to on GitHub,
+  GitLab and Bitbucket, pick one, and it is copied to your Mac and opened.
+  The sign-in used for cloning is passed to Git for the copy itself and is
+  never written into the repository's configuration.
+
 ## 0.5.1
 
 - Sign-in with a pasted token did not work at all: the credential library

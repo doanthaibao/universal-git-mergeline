@@ -527,3 +527,66 @@ fn git_configuration_reads_writes_and_clears() {
             .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit()))
     );
 }
+
+// ---- clone ----------------------------------------------------------------
+
+#[test]
+fn clone_makes_a_working_repository_without_leaking_the_token() {
+    use mergeline_git::clone_repository;
+    let tmp = TempDir::new().unwrap();
+    let source = tmp.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+    init(&source);
+    write(&source, "a.txt", "hello\n");
+    commit_all(&source, "First");
+
+    let dest = tmp.path().join("copy");
+    let mut progress = Vec::new();
+    // The header is offered even for a file clone; nothing may be written
+    // into the new repository because of it.
+    clone_repository(
+        source.to_str().unwrap(),
+        &dest,
+        Some("Basic c2VjcmV0"),
+        |line| progress.push(line.to_string()),
+    )
+    .unwrap();
+    assert!(!progress.is_empty(), "progress reaches the caller");
+
+    let repo = Repo::open(&dest).unwrap();
+    assert_eq!(fs::read_to_string(dest.join("a.txt")).unwrap(), "hello\n");
+    assert!(repo.status().is_ok(), "the clone is a working repository");
+    let config = fs::read_to_string(dest.join(".git/config")).unwrap();
+    assert!(
+        !config.contains("c2VjcmV0") && !config.contains("extraHeader"),
+        "the authorization never lands in the repository: {config}"
+    );
+}
+
+#[test]
+fn clone_reports_failure_in_plain_words() {
+    use mergeline_git::clone_repository;
+    let tmp = TempDir::new().unwrap();
+    let err = clone_repository(
+        "https://example.test/no/such-repo.git",
+        &tmp.path().join("nowhere"),
+        None,
+        |_| {},
+    )
+    .unwrap_err();
+    let message = err.to_string();
+    assert!(
+        !message.is_empty() && !message.starts_with("fatal:"),
+        "the message is cleaned: {message}"
+    );
+
+    // A destination whose parent does not exist is refused before Git runs.
+    let err = clone_repository(
+        "https://example.test/x.git",
+        &tmp.path().join("missing-parent/child"),
+        None,
+        |_| {},
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("does not exist"));
+}

@@ -19,6 +19,12 @@ The strip down the left edge takes you everywhere:
 - Requests lists your pull and merge requests. A number on it counts new requests for your review.
 - At the bottom: Help, Settings (a dot means an update is available), and your accounts.
 
+Home can also bring a repository to your Mac in the first place. Once you are signed in to a forge, the clone panel searches the repositories you own or belong to:
+
+1. On Home, type part of the repository's name in the clone panel and press Search. GitHub, GitLab and Bitbucket answer together.
+2. Press Clone beside the repository and choose where it should live. It is copied into a folder with the repository's name inside the one you choose.
+3. The app opens the clone when it finishes. Your sign-in travels with the copy only for the cloning itself; nothing of it is written into the repository.
+
 ## Connecting GitHub, GitLab and Bitbucket
 
 GitHub and GitLab sign in through each forge's own command-line tool: gh for GitHub, glab for GitLab. Your password and token stay with that tool; the app only asks it for permission to act for you. Bitbucket has no such tool, so its token is pasted into the app and kept in the Mac's credential store.

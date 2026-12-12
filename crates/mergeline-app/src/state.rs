@@ -211,7 +211,7 @@ impl AppState {
         self.repo.peek().clone()
     }
 
-    fn fail(&mut self, err: impl Display) {
+    pub(crate) fn fail(&mut self, err: impl Display) {
         self.notice.set(Some(Notice {
             error: true,
             text: err.to_string(),

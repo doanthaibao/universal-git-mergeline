@@ -1366,3 +1366,141 @@ fn bitbucket_errors_read_the_nested_message() {
         .unwrap_err();
     assert_eq!(err.to_string(), "You cannot approve your own pull request.");
 }
+
+// ---- repository search (clone from server) --------------------------------
+
+#[test]
+fn github_repositories_filter_and_shape_the_list() {
+    let mut routes = github_routes();
+    routes.push((
+        "GET /user/repos",
+        200,
+        json!([
+            { "full_name": "me/app", "description": "The app.", "clone_url": "https://example.test/me/app.git",
+              "html_url": "https://example.test/me/app", "updated_at": "2026-01-02T03:04:05Z", "private": true },
+            { "full_name": "me/blog", "description": null, "clone_url": "https://example.test/me/blog.git",
+              "html_url": "https://example.test/me/blog", "updated_at": "2026-01-01T00:00:00Z", "private": false },
+        ])
+        .to_string(),
+    ));
+    let server = Server::start(routes);
+    let forge = GitHub::new(&server.base, "example.test", "t");
+    let all = forge.repositories("").unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].full_name, "me/app");
+    assert_eq!(all[0].description, "The app.");
+    assert_eq!(all[0].clone_url, "https://example.test/me/app.git");
+    assert!(all[0].private);
+    assert!(!all[1].private);
+    assert_eq!(all[1].description, "", "a missing description is empty");
+
+    let filtered = forge.repositories("BLOG").unwrap();
+    assert_eq!(filtered.len(), 1, "the filter is case-insensitive");
+    assert_eq!(filtered[0].full_name, "me/blog");
+    let none = forge.repositories("zzz").unwrap();
+    assert!(none.is_empty());
+}
+
+#[test]
+fn gitlab_repositories_ask_the_server_to_search() {
+    let mut routes = gitlab_routes();
+    routes.push((
+        "GET /projects?membership=true&order_by=updated_at&simple=true&search=app&per_page=100&page=1",
+        200,
+        json!([
+            { "path_with_namespace": "group/app", "description": "The app.",
+              "http_url_to_repo": "https://example.test/group/app.git",
+              "web_url": "https://example.test/group/app",
+              "last_activity_at": "2026-01-02T03:04:05Z", "visibility": "private" },
+            { "path_with_namespace": "group/site", "description": null,
+              "http_url_to_repo": "https://example.test/group/site.git",
+              "web_url": "https://example.test/group/site",
+              "last_activity_at": "2026-01-01T00:00:00Z", "visibility": "public" },
+        ])
+        .to_string(),
+    ));
+    let server = Server::start(routes);
+    let forge = GitLab::new(&server.base, "example.test", "t");
+    let all = forge.repositories("app").unwrap();
+    assert_eq!(all.len(), 2);
+    assert_eq!(all[0].full_name, "group/app");
+    assert_eq!(all[0].clone_url, "https://example.test/group/app.git");
+    assert!(all[0].private);
+    assert!(!all[1].private, "public visibility is not private");
+}
+
+#[test]
+fn bitbucket_repositories_read_https_clone_links_per_workspace() {
+    let server = Server::start(vec![
+        (
+            "GET /workspaces?role=member&pagelen=100",
+            200,
+            bb_page(vec![json!({ "slug": "acme" })]),
+        ),
+        (
+            "GET /repositories/acme",
+            200,
+            bb_page(vec![
+                json!({
+                    "full_name": "acme/app", "description": "The app.", "is_private": true,
+                    "updated_on": "2026-01-02T03:04:05.000000+00:00",
+                    "links": {
+                        "html": { "href": "https://example.test/acme/app" },
+                        "clone": [
+                            { "name": "ssh", "href": "git@example.test:acme/app.git" },
+                            { "name": "https", "href": "https://me@example.test/acme/app.git" }
+                        ]
+                    }
+                }),
+                json!({
+                    "full_name": "acme/lab", "description": "", "is_private": false,
+                    "updated_on": "2026-01-01T00:00:00.000000+00:00",
+                    "links": {
+                        "html": { "href": "https://example.test/acme/lab" },
+                        "clone": [ { "name": "ssh", "href": "git@example.test:acme/lab.git" } ]
+                    }
+                }),
+            ]),
+        ),
+    ]);
+    let forge = Bitbucket::new(&server.base, "example.test", "me", "t");
+    let all = forge.repositories("").unwrap();
+    assert_eq!(
+        all.len(),
+        1,
+        "a repository without an https link is skipped"
+    );
+    assert_eq!(all[0].full_name, "acme/app");
+    assert_eq!(all[0].clone_url, "https://me@example.test/acme/app.git");
+    assert_eq!(all[0].web_url, "https://example.test/acme/app");
+    assert!(all[0].private);
+
+    // The clone authorization is the same basic auth the API calls use.
+    assert_eq!(
+        forge.clone_authorization(),
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode("me:t")
+        )
+    );
+}
+
+#[test]
+fn clone_authorization_headers_encode_each_forges_scheme() {
+    let github = GitHub::new("http://unused", "h", "ghtoken");
+    assert_eq!(
+        github.clone_authorization(),
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode("x-access-token:ghtoken")
+        )
+    );
+    let gitlab = GitLab::new("http://unused", "h", "gltoken");
+    assert_eq!(
+        gitlab.clone_authorization(),
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode("oauth2:gltoken")
+        )
+    );
+}

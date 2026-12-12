@@ -14,17 +14,30 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::http::{Http, encode};
-use crate::{Forge, ForgeError, ForgeResult};
+use crate::{Forge, ForgeError, ForgeResult, RepoSummary};
 
 pub struct GitLab {
     http: Http,
     host: String,
+    token: String,
     viewer: OnceLock<String>,
 }
 
 #[derive(Deserialize)]
 struct User {
     username: String,
+}
+
+#[derive(Deserialize)]
+struct Project {
+    path_with_namespace: String,
+    #[serde(default)]
+    description: Option<String>,
+    http_url_to_repo: String,
+    web_url: String,
+    last_activity_at: String,
+    #[serde(default)]
+    visibility: String,
 }
 
 #[derive(Deserialize)]
@@ -189,6 +202,7 @@ impl GitLab {
         Self {
             http: Http::new(ForgeKind::GitLab, host, api_base, headers),
             host: host.to_string(),
+            token: token.to_string(),
             viewer: OnceLock::new(),
         }
     }
@@ -229,6 +243,37 @@ impl Forge for GitLab {
 
     fn host(&self) -> &str {
         &self.host
+    }
+
+    fn repositories(&self, query: &str) -> ForgeResult<Vec<RepoSummary>> {
+        let needle = query.trim();
+        let search = if needle.is_empty() {
+            String::new()
+        } else {
+            format!("&search={}", encode(needle))
+        };
+        let projects: Vec<Project> = self.http.get_all(&format!(
+            "projects?membership=true&order_by=updated_at&simple=true{search}"
+        ))?;
+        Ok(projects
+            .into_iter()
+            .map(|project| RepoSummary {
+                full_name: project.path_with_namespace,
+                description: project.description.unwrap_or_default(),
+                clone_url: project.http_url_to_repo,
+                web_url: project.web_url,
+                updated: parse_timestamp(&project.last_activity_at).unwrap_or(0),
+                private: project.visibility != "public",
+            })
+            .collect())
+    }
+
+    fn clone_authorization(&self) -> String {
+        use base64::Engine as _;
+        format!(
+            "Basic {}",
+            base64::engine::general_purpose::STANDARD.encode(format!("oauth2:{}", self.token))
+        )
     }
 
     fn viewer(&self) -> ForgeResult<String> {

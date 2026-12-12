@@ -444,3 +444,13 @@ kbd { padding: 1px 6px; border: 1px solid var(--rule); border-radius: 5px; backg
 
 .add-host { margin: 4px 0 14px; }
 .add-host .settings-row { flex-wrap: wrap; }
+
+/* Clone from a server */
+.clone { margin-top: 10px; }
+.clone h2 { margin: 0 0 4px 10px; font: 500 12px/1.2 var(--font-ui); color: var(--ink-faint); }
+.clone-search { display: flex; gap: 6px; margin-bottom: 6px; }
+.clone-search input[type="text"] { flex: 1; padding: 6px 9px; border: 1px solid var(--rule); border-radius: 6px; background: var(--pop); color: var(--ink); }
+.clone-hit { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: none; }
+.clone-hit:hover { background: var(--hover); }
+.clone-hit .recent-text { flex: 1; min-width: 0; }
+.clone-hit-button { flex-shrink: 0; }

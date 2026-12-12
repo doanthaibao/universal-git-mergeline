@@ -167,6 +167,11 @@ it on a version tag.
   system typeface, an icon rail on the left edge, and a new icon drawn by
   `scripts/icon.py`. The rail's account button carries the future
   settings-sync row, as interface only.
+- Home can clone (0.6.0): the forge trait grew `repositories(query)` and
+  `clone_authorization`, and Home searches every signed-in forge for a
+  repository and clones it. The sign-in travels in Git's environment as a
+  one-off setting, so it never lands in the clone's configuration — which
+  is also what the end-to-end check asserts.
 
 ### Still to come: the roadmap
 

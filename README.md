@@ -43,6 +43,9 @@ cargo run --release -p mergeline-app -- ~/code/project
   repositories, the open repository, your reviews, then Help, Settings and
   your account at the bottom.
 - Open a repository; recent ones are remembered.
+- Clone from a server without leaving Home: search the repositories you own
+  or belong to on GitHub, GitLab and Bitbucket, pick one and it is copied
+  to your Mac and opened. The sign-in is never written into the clone.
 - See staged and unstaged files, with a syntax-highlighted diff of each.
 - Stage, unstage and discard by file or by single hunk. Anything that cannot
   be undone asks first.

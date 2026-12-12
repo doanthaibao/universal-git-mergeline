@@ -497,7 +497,60 @@ async fn steps(repo: PathBuf, report: &mut impl FnMut(&str)) -> Step {
     .await?;
     report("the repository button shows Home; a recent entry reopens it");
     settings_steps(report).await?;
-    review_steps(report).await
+    review_steps(report).await?;
+    clone_steps(report).await
+}
+
+/// Home's clone panel: search the forges, clone one, land in the copy.
+async fn clone_steps(report: &mut impl FnMut(&str)) -> Step {
+    click("[data-testid=rail-home]").await?;
+    wait_for("Home", &exists("[data-testid=welcome]")).await?;
+    fill("[data-testid=clone-search-input]", "app").await?;
+    click("[data-testid=clone-search-submit]").await?;
+    if let Err(why) = wait_for(
+        "repositories from all three forges",
+        &count("[data-testid=clone-hit]", 3),
+    )
+    .await
+    {
+        let seen = js("return (document.querySelector('.clone') || { innerText: '<no clone section>' }).innerText;").await?;
+        return Err(format!("{why}; the clone panel shows: {seen}"));
+    }
+    wait_for(
+        "me/blog filtered out for not matching the search",
+        "![...document.querySelectorAll('[data-testid=clone-hit]')].map((el) => el.textContent).join(' ').includes('me/blog')",
+    )
+    .await?;
+    wait_for(
+        "GitHub, GitLab and Bitbucket names in the list",
+        "[...document.querySelectorAll('[data-testid=clone-hit]')].map((el) => el.textContent).join(' ').includes('me/app')          && [...document.querySelectorAll('[data-testid=clone-hit]')].map((el) => el.textContent).join(' ').includes('group/app')          && [...document.querySelectorAll('[data-testid=clone-hit]')].map((el) => el.textContent).join(' ').includes('team/mobile')",
+    )
+    .await?;
+    report("the clone search finds repositories on every signed-in forge");
+
+    click("[data-testid=clone-button]").await?;
+    wait_for(
+        "the clone to finish and open",
+        &exists("[data-testid=branch-button]"),
+    )
+    .await?;
+    let parent =
+        std::env::var("MERGELINE_PICK_FOLDER").map_err(|_| "no clone parent".to_string())?;
+    let clone = Path::new(&parent).join("app");
+    wait_until("the clone on disk", || clone.join(".git").is_dir()).await?;
+    let log = git(&clone, &["log", "--oneline"]);
+    if !log.contains("first") {
+        return Err(format!("the clone has the source's history, got: {log}"));
+    }
+    if std::fs::read_to_string(clone.join("notes.txt")).is_err() {
+        return Err("the clone checked out the files".to_string());
+    }
+    let config = std::fs::read_to_string(clone.join(".git/config")).unwrap_or_default();
+    if config.contains("mock-token") || config.contains("extraHeader") {
+        return Err(format!("the token must never land in the clone: {config}"));
+    }
+    report("cloning a repository from a forge opens it, with no token left behind");
+    Ok(())
 }
 
 /// The notifications the app has sent, one per line, as the test hook records them.

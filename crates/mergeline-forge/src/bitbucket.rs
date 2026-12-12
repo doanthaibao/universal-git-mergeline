@@ -20,7 +20,7 @@ use serde::Deserialize;
 use serde_json::json;
 
 use crate::http::{Http, encode};
-use crate::{Forge, ForgeError, ForgeResult};
+use crate::{Forge, ForgeError, ForgeResult, RepoSummary};
 
 /// The most pages read for one list; Bitbucket pages hold up to 100 items.
 const MAX_PAGES: usize = 10;
@@ -29,6 +29,7 @@ const REPO_LIMIT: usize = 100;
 
 pub struct Bitbucket {
     http: Http,
+    authorization: String,
     viewer: OnceLock<BbUser>,
 }
 
@@ -52,6 +53,38 @@ impl BbUser {
             self.nickname.clone()
         }
     }
+}
+
+#[derive(Deserialize)]
+struct BbRepo {
+    full_name: String,
+    #[serde(default)]
+    description: String,
+    #[serde(default)]
+    is_private: bool,
+    #[serde(default)]
+    updated_on: String,
+    links: BbRepoLinks,
+}
+
+#[derive(Deserialize)]
+struct BbRepoLinks {
+    #[serde(default)]
+    html: Option<BbLink>,
+    #[serde(default)]
+    clone: Vec<BbNamedLink>,
+}
+
+#[derive(Deserialize)]
+struct BbLink {
+    href: String,
+}
+
+#[derive(Deserialize)]
+struct BbNamedLink {
+    #[serde(default)]
+    name: String,
+    href: String,
 }
 
 #[derive(Deserialize)]
@@ -204,6 +237,7 @@ impl Bitbucket {
                     ("Accept", "application/json".to_string()),
                 ],
             ),
+            authorization: format!("Basic {auth}"),
             viewer: OnceLock::new(),
         }
     }
@@ -329,6 +363,51 @@ impl Forge for Bitbucket {
 
     fn host(&self) -> &str {
         "bitbucket.org"
+    }
+
+    fn repositories(&self, query: &str) -> ForgeResult<Vec<RepoSummary>> {
+        let workspaces: Vec<Workspace> = self.get_all("workspaces?role=member")?;
+        let mut out = Vec::new();
+        let needle = query.trim().to_lowercase();
+        for workspace in workspaces {
+            let slug = workspace.slug;
+            if slug.is_empty() {
+                continue;
+            }
+            let mut path = format!(
+                "repositories/{}?role=member&sort=-updated_on",
+                encode(&slug)
+            );
+            if !needle.is_empty() {
+                let wanted = encode(&format!("name~\"{needle}\""));
+                path.push_str(&format!("&q={wanted}"));
+            }
+            for repo in self.get_all::<BbRepo>(&path)? {
+                let clone_url = repo
+                    .links
+                    .clone
+                    .iter()
+                    .find(|link| link.name == "https")
+                    .map(|link| link.href.clone())
+                    .unwrap_or_default();
+                if clone_url.is_empty() {
+                    continue;
+                }
+                out.push(RepoSummary {
+                    full_name: repo.full_name,
+                    description: repo.description,
+                    clone_url,
+                    web_url: repo.links.html.map(|link| link.href).unwrap_or_default(),
+                    updated: parse_timestamp(&repo.updated_on).unwrap_or(0),
+                    private: repo.is_private,
+                });
+            }
+        }
+        Ok(out)
+    }
+
+    fn clone_authorization(&self) -> String {
+        self.authorization.clone()
     }
 
     fn viewer(&self) -> ForgeResult<String> {

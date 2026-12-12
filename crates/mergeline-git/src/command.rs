@@ -125,11 +125,23 @@ pub(crate) fn run(
 pub(crate) fn run_with_progress(
     dir: &Path,
     args: &[&str],
+    on_progress: impl FnMut(&str),
+) -> GitResult<String> {
+    run_with_progress_env(dir, args, &[], on_progress)
+}
+
+/// `run_with_progress` with extra environment, for one-off settings that must
+/// not be visible in the command line.
+pub(crate) fn run_with_progress_env(
+    dir: &Path,
+    args: &[&str],
+    env: &[(String, String)],
     mut on_progress: impl FnMut(&str),
 ) -> GitResult<String> {
     let mut command = base(dir);
     command
         .args(args)
+        .envs(env.iter().map(|(key, value)| (key, value)))
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());

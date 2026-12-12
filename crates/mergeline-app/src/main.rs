@@ -3,6 +3,7 @@
 mod bench;
 mod branches;
 mod changes;
+mod clone_state;
 mod dialog;
 mod diff_view;
 mod e2e;
@@ -26,6 +27,7 @@ use dioxus::prelude::*;
 
 use crate::branches::BranchMenu;
 use crate::changes::ChangesTab;
+use crate::clone_state::CloneState;
 use crate::dialog::ConfirmDialog;
 use crate::guide::GuideScreen;
 use crate::history::HistoryTab;
@@ -181,6 +183,8 @@ fn App() -> Element {
     use_context_provider(|| state);
     let reviews = use_hook(ReviewState::new);
     use_context_provider(|| reviews);
+    let clone = use_hook(CloneState::new);
+    use_context_provider(|| clone);
 
     use_future(move || async move {
         if let Some(path) = startup_repo(&state) {
